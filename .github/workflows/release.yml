@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Test
+        run: dotnet test KeyDeck.sln -c Release
+
+      - name: Publish NativeAOT
+        run: dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=true
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item src/KeyDeck/bin/Release/net11.0-windows/win-x64/publish/KeyDeck.exe dist/
+          Copy-Item README.md, LICENSE dist/
+          Compress-Archive -Path dist\* -DestinationPath "KeyDeck-${{ github.ref_name }}-win-x64.zip" -Force
+
+      - name: Create Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zip = "KeyDeck-$tag-win-x64.zip"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip --clobber
+          } else {
+            gh release create $tag $zip --title "KeyDeck $tag" --generate-notes
+          }
