@@ -15,6 +15,8 @@
     <AwAUIUseDesktop>true</AwAUIUseDesktop>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
     <ApplicationIcon>Assets\keydeck.ico</ApplicationIcon>
+    <!-- BLite 5.4.1 marks CreateCollection/ValueConverterRegistry as AOT-unfriendly; verified with a real NativeAOT read/write smoke. -->
+    <NoWarn>$(NoWarn);IL2026;IL3050;IL3053</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +26,8 @@
   <ItemGroup>
     <PackageReference Include="AwAUI.Desktop.App" Version="0.3.13" />
     <ProjectReference Include="..\KeyDeck.Core\KeyDeck.Core.csproj" />
+    <ProjectReference Include="..\KeyDeck.Storage\KeyDeck.Storage.csproj" />
+    <ProjectReference Include="..\AutoHotkeySharp\AutoHotkeySharp.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using KeyDeck.Core.Configuration;
+using KeyDeck.Storage;
 using Xunit;
 
 namespace KeyDeck.Core.Tests;
@@ -28,7 +29,7 @@ public sealed class ConfigStoreTests : IDisposable
     [Fact]
     public void SaveAndLoad_RoundTripsPanelTabsItemsAndLayout()
     {
-        var store = new ConfigStore(_directory);
+        using var store = new ConfigStore(_directory);
         var config = new AppConfig
         {
             Layout = new LayoutConfig { Mode = LayoutMode.TopBottom, SplitRatio = 0.45 },
@@ -57,15 +58,16 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal(@"C:\Apps\editor.exe", item.TargetPath);
         Assert.Equal("--new", item.Arguments);
         Assert.Equal(@"C:\Apps", item.WorkingDirectory);
-        Assert.False(File.Exists(store.FilePath + ".tmp"));
+        Assert.True(File.Exists(store.DatabasePath));
+        Assert.True(store.Exists);
     }
 
     [Fact]
     public void Load_LegacyOrInvalidValues_ReturnsNormalizedConfig()
     {
-        var store = new ConfigStore(_directory);
+        using var store = new ConfigStore(_directory);
         Directory.CreateDirectory(_directory);
-        File.WriteAllText(store.FilePath, """{"layout":{"mode":"LeftRight"},"panel":{"columns":0,"rows":50,"activeTabIndex":99,"tabs":[{"name":"","items":null}]}}""");
+        File.WriteAllText(store.LegacyFilePath, """{"layout":{"mode":"LeftRight"},"panel":{"columns":0,"rows":50,"activeTabIndex":99,"tabs":[{"name":"","items":null}]}}""");
 
         AppConfig loaded = store.Load();
 
@@ -74,15 +76,18 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal("未命名", loaded.Panel.Tabs[0].Name);
         Assert.Empty(loaded.Panel.Tabs[0].Items);
         Assert.Equal(0, loaded.Panel.ActiveTabIndex);
+        Assert.False(File.Exists(store.LegacyFilePath));
+        Assert.True(File.Exists(store.LegacyFilePath + ".bak"));
     }
 
     [Fact]
     public void Load_MissingFile_ReturnsFullDefaults()
     {
-        var store = new ConfigStore(_directory);
+        using var store = new ConfigStore(_directory);
         AppConfig loaded = store.Load();
 
-        Assert.False(store.Exists);
+        Assert.True(store.Exists);
+        Assert.True(File.Exists(store.DatabasePath));
         Assert.Equal(LayoutMode.LeftRight, loaded.Layout.Mode);
         Assert.Equal(6, loaded.Panel.Tabs.Count);
         Assert.Equal(20, loaded.Panel.Capacity);
@@ -91,7 +96,7 @@ public sealed class ConfigStoreTests : IDisposable
     [Fact]
     public async Task DebouncedSaver_CoalescesWritesAndWritesLatestSnapshot()
     {
-        var store = new ConfigStore(_directory);
+        using var store = new ConfigStore(_directory);
         using var saver = new DebouncedConfigSaver(store, TimeSpan.FromMilliseconds(250));
 
         var first = new AppConfig();
@@ -111,7 +116,6 @@ public sealed class ConfigStoreTests : IDisposable
         AppConfig loaded = store.Load();
         Assert.Equal("Second", loaded.Panel.Tabs[0].Name);
         Assert.Equal(7, loaded.Panel.Columns);
-        Assert.False(File.Exists(store.FilePath + ".tmp"));
 
         // Mutate the in-memory config after scheduling; the scheduled snapshot must stay intact.
         second.Panel.Tabs[0].Name = "Mutated";
@@ -122,7 +126,7 @@ public sealed class ConfigStoreTests : IDisposable
     [Fact]
     public async Task DebouncedSaver_DisposeFlushesPendingWrite()
     {
-        var store = new ConfigStore(_directory);
+        using var store = new ConfigStore(_directory);
         var config = new AppConfig();
         config.Panel.Tabs[0].Name = "Pending";
 
@@ -141,7 +145,7 @@ public sealed class ConfigStoreTests : IDisposable
     [Fact]
     public async Task DebouncedSaver_FlushWritesImmediatelyAndCancelsTimer()
     {
-        var store = new ConfigStore(_directory);
+        using var store = new ConfigStore(_directory);
         var config = new AppConfig();
         config.Panel.Tabs[0].Name = "Manual";
         using var saver = new DebouncedConfigSaver(store, TimeSpan.FromMilliseconds(200));

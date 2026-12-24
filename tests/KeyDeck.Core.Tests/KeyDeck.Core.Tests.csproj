@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\KeyDeck.Core\KeyDeck.Core.csproj" />
+    <ProjectReference Include="..\..\src\KeyDeck.Storage\KeyDeck.Storage.csproj" />
   </ItemGroup>
 
 </Project>

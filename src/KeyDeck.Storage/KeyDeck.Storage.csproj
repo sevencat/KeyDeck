@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>KeyDeck.Storage</RootNamespace>
+    <AssemblyName>KeyDeck.Storage</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- BLite 5.4.1 marks CreateCollection/ConverterRegistry as RequiresUnreferencedCode/RequiresDynamicCode;
+         generated mappers are reflection-free and NativeAOT read/write smoke passes, so silence the analyzer noise. -->
+    <NoWarn>$(NoWarn);IL2026;IL3050</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BLite" Version="5.4.1" />
+    <ProjectReference Include="..\KeyDeck.Core\KeyDeck.Core.csproj" />
+  </ItemGroup>
+
+</Project>

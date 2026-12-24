@@ -6,6 +6,7 @@ using AwAUI.Threading;
 using AwAUI.UI;
 using KeyDeck.Core.Apps;
 using KeyDeck.Core.Configuration;
+using KeyDeck.Storage;
 using KeyDeck.UI;
 
 namespace KeyDeck;
@@ -17,7 +18,8 @@ public sealed class KeyDeckApp : Application
 
     static KeyDeckApp? s_instance;
 
-    readonly ConfigStore _store = new();
+    readonly KeyDeckDatabase _database = new();
+    readonly ConfigStore _store;
     readonly DebouncedConfigSaver _configSaver;
     AppConfig _config = new();
     Window? _window;
@@ -32,17 +34,13 @@ public sealed class KeyDeckApp : Application
 
     public KeyDeckApp()
     {
+        _store = new ConfigStore(_database);
         _configSaver = new DebouncedConfigSaver(_store);
     }
 
     public override void Initialize()
     {
         _config = _store.Load();
-        if (!_store.Exists)
-        {
-            try { _store.Save(_config); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -108,6 +106,7 @@ public sealed class KeyDeckApp : Application
     {
         s_instance = null;
         _configSaver.Dispose();
+        _database.Dispose();
         DisconnectShell();
         _appIcon?.Dispose();
         _appIcon = null;
@@ -234,11 +233,6 @@ public sealed class KeyDeckApp : Application
         _configSaver.Flush();
         _config = _store.Load();
         _view?.ApplyConfig(_config);
-        if (!_store.Exists)
-        {
-            try { _store.Save(_config); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
     }
 
     void ExitApp()

@@ -1,16 +1,18 @@
+using System.Diagnostics;
+
 namespace KeyDeck.Core.Configuration;
 
-/// <summary>Coalesces configuration writes and replaces panels.json atomically after a delay.</summary>
+/// <summary>Coalesces configuration writes and persists the latest snapshot after a delay.</summary>
 public sealed class DebouncedConfigSaver : IDisposable
 {
-    readonly ConfigStore _store;
+    readonly IConfigStore _store;
     readonly TimeSpan _delay;
     readonly object _gate = new();
     Timer? _timer;
     string? _pendingJson;
     bool _disposed;
 
-    public DebouncedConfigSaver(ConfigStore store, TimeSpan? delay = null)
+    public DebouncedConfigSaver(IConfigStore store, TimeSpan? delay = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _delay = delay ?? TimeSpan.FromMilliseconds(500);
@@ -75,8 +77,9 @@ public sealed class DebouncedConfigSaver : IDisposable
         {
             _store.SaveJson(json);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            Trace.TraceWarning($"KeyDeck: failed to persist configuration: {ex.GetType().Name}: {ex.Message}");
         }
     }
 }

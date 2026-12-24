@@ -11,6 +11,6 @@ namespace KeyDeck.Core.Configuration;
 [JsonSerializable(typeof(PanelConfig))]
 [JsonSerializable(typeof(PanelTab))]
 [JsonSerializable(typeof(ShortcutItem))]
-internal partial class KeyDeckJsonContext : JsonSerializerContext
+public partial class KeyDeckJsonContext : JsonSerializerContext
 {
 }
