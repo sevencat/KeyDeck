@@ -9,6 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>KeyDeck</RootNamespace>
     <AssemblyName>KeyDeck</AssemblyName>
+    <Version>0.5.0</Version>
     <UseWPF>false</UseWPF>
     <UseWindowsForms>false</UseWindowsForms>
     <PublishAot>true</PublishAot>

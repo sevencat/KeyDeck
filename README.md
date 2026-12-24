@@ -4,6 +4,8 @@
 
 面向 Windows 的轻量级快速启动器：把「一侧即时搜索」和「另一侧 CLaunch 快捷启动面板」合二为一，追求毫秒级呼出、低内存占用与原生质感。
 
+当前版本：**v0.5.0**
+
 当前版本已包含：无边框亚克力窗口、全局热键、托盘、单实例、左右 / 上下双栏、开始菜单搜索与启动、CLaunch 分组网格与配置持久化；支持从 `CLaunch.ini` 导入分组与格子覆盖当前面板；BLite 单文件存储与旧 `panels.json` 自动迁移；内置 **AutoHotkeySharp** 脚本引擎（`ahk.dll`），提供内置「清理回收站」脚本、用户脚本目录、脚本数据 / 机密存储与可视化脚本管理（新建 / 编辑 / 保存 / 删除 / 重新扫描）；内置功能分组开关与设置页；内置 **AI 问答**（OpenAI 兼容流式对话、AwAUI Arc Markdown，`Enter` 发送 / `Shift+Enter` 换行）；右侧面板空格子选择器、多类型格子（应用 / 内置功能 / 脚本）与已填充格子右键菜单（打开所在文件夹 / 使用管理员启动 / 删除 / 项目属性对话框）。完整设计见 `docs/本期规划与设计.md`。
 
 ## 使用说明
@@ -476,6 +478,8 @@ dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=tru
 ```
 
 发布产物位于 `src/KeyDeck/bin/Release/net11.0-windows/win-x64/publish/KeyDeck.exe`，为自包含单文件，目标机器无需预装 .NET 运行时（Debug 构建运行需要 .NET 11 运行时）。
+
+推送到远端的 `v*` 标签（例如当前版本 `v0.5.0`）会触发 `.github/workflows/release.yml`：自动运行 `dotnet test`、NativeAOT 发布并打包 `KeyDeck-<tag>-win-x64.zip`（内含 `KeyDeck.exe`、`README.md`、`LICENSE`）创建或更新 GitHub Release。
 
 若 Visual Studio / Windows SDK 安装在自定义位置，ILCompiler 的 vcvars 探测可能找不到 SDK 库路径；可显式提供环境变量并启用环境工具链模式：
 
