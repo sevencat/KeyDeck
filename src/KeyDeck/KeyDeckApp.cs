@@ -1,4 +1,6 @@
 using AwAUI;
+using AwAUI.Graphics;
+using AwAUI.Imaging;
 using AwAUI.Platform;
 using AwAUI.Threading;
 using AwAUI.UI;
@@ -23,6 +25,7 @@ public sealed class KeyDeckApp : Application
     TrayIcon? _tray;
     GlobalHotKeyRegistration? _hotkey;
     IDispatcher? _dispatcher;
+    Bitmap? _appIcon;
     bool _pinned;
 
     public static void HandleExternalActivation() => s_instance?.ShowFromExternalActivation();
@@ -48,6 +51,7 @@ public sealed class KeyDeckApp : Application
 
         s_instance = this;
         _dispatcher = Lifetime.PlatformBackend?.Dispatcher;
+        _appIcon = LoadAppIcon();
 
         _view = new MainView(_config) { HideRequested = HideWindow, PinnedChanged = OnPinnedChanged };
         _view.SaveRequested = config => _configSaver.Schedule(config);
@@ -105,7 +109,25 @@ public sealed class KeyDeckApp : Application
         s_instance = null;
         _configSaver.Dispose();
         DisconnectShell();
+        _appIcon?.Dispose();
+        _appIcon = null;
         base.OnExit(exitCode);
+    }
+
+    static Bitmap? LoadAppIcon()
+    {
+        try
+        {
+            using Stream? stream = typeof(KeyDeckApp).Assembly.GetManifestResourceStream("KeyDeck.Assets.keydeck-256.png");
+            if (stream is null) return null;
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return ImageDecoder.Decode(buffer.ToArray());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     public void ShowFromExternalActivation()
@@ -139,6 +161,7 @@ public sealed class KeyDeckApp : Application
             CornerPreference = WindowCornerPreference.Round,
             Theme = WindowTheme.Dark,
             StartupLocation = WindowStartupLocation.Manual,
+            Icon = _appIcon,
         };
 
         if (FindCursorScreen() is { } screen)
@@ -260,6 +283,8 @@ public sealed class KeyDeckApp : Application
         if (!trayService.IsSupported) return;
 
         _tray = trayService.Create();
+        if (_appIcon is not null)
+            _tray.Icon = _appIcon;
         _tray.ToolTip = _hotkey is { } hotkey ? $"KeyDeck ({hotkey.Gesture})" : "KeyDeck";
 
         var menu = new NativeMenu();

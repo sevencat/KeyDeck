@@ -14,7 +14,12 @@
     <PublishAot>true</PublishAot>
     <AwAUIUseDesktop>true</AwAUIUseDesktop>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
+    <ApplicationIcon>Assets\keydeck.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\keydeck-256.png" LogicalName="KeyDeck.Assets.keydeck-256.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="AwAUI.Desktop.App" Version="0.3.13" />

@@ -1,8 +1,96 @@
 # KeyDeck
 
+![KeyDeck](banner.jpg)
+
 面向 Windows 的轻量级快速启动器：把「一侧即时搜索」和「另一侧 CLaunch 快捷启动面板」合二为一，追求毫秒级呼出、低内存占用与原生质感。
 
 当前项目已完成**功能壳**：无边框亚克力窗口、全局热键、托盘、单实例、左右 / 上下双栏、开始菜单搜索与启动、CLaunch 分组网格与配置持久化，并通过 NativeAOT 发布与真实桌面冒烟验证。完整设计思路见 `参考思路.md`（本地文档，不纳入版本库）。
+
+## 使用说明
+
+### 启动与呼出
+
+运行 `KeyDeck.exe`（NativeAOT 发布版为单文件，无需另装 .NET 运行时）。程序启动后不会弹出窗口，而是隐藏驻留系统托盘：
+
+- 按 `Alt+Space` 呼出 / 隐藏窗口；若该组合已被其他程序占用，会自动回退为 `Ctrl+Alt+Space`（界面品牌行与托盘提示会显示实际热键）。
+- 呼出时窗口显示在鼠标所在显示器的工作区中央，并自动聚焦搜索框、全选已有文字。
+- 按 `Esc` 或点击其他窗口会隐藏；点击品牌行右侧的「固定」可切换为「已固定」，此时窗口失焦也不会隐藏，再次点击恢复。
+- 关闭窗口只是隐藏，进程继续驻留托盘；再次运行 `KeyDeck.exe` 会唤醒已有实例，不会启动第二个进程。
+- 托盘菜单：单击图标切换显示 / 隐藏；右键提供「显示 / 隐藏」「重新加载配置」「退出」。「重新加载配置」会先刷盘保存，再从磁盘重读 `panels.json` 并刷新界面。
+
+### 搜索与启动
+
+- 在搜索框输入应用名称或首字母缩写（例如 `vsc`），结果实时过滤；`↑` / `↓`、`PageUp` / `PageDown` 或鼠标滚轮移动选中项。
+- `Enter` 启动选中项，`Ctrl+Enter` 以管理员身份启动（触发 UAC），也可直接鼠标点击结果。
+- 搜索范围为本机开始菜单快捷方式与 `.exe`（每次启动后台扫描，不写入配置文件）。不包含插件、计算器、命令行、网页搜索、文件管理器、系统命令、Windows 设置等功能。
+
+### 右侧 CLaunch 面板
+
+- 分组标签：`Tab` / `Shift+Tab`、`Ctrl+1` ~ `Ctrl+9` 或面板滚轮切换分组；左键点击标签切换。
+- 右键分组标签：编辑分组名称或删除分组（至少保留一个分组）；点击标签行末尾 `+` 新建分组并命名。
+- 网格尺寸：点击标签行右侧的 `列×行` 按钮（默认 `5×4`）可修改列数 1~9、行数 1~6，格子总数即容量。
+- 添加格子：右键空格子，填写名称（留空则使用文件名）与路径（必填且必须存在）；或直接从资源管理器拖入文件、文件夹、快捷方式到面板，自动加入当前分组。
+- 编辑 / 启动：左键点击已填充格子启动目标；右键已填充格子可改名、改路径或删除。
+- 数字快捷启动：搜索框为空时，按 `1` ~ `9` 可直接启动当前分组第 1 ~ 9 格（若该格存在）。
+- 图标：格子与搜索结果图标按目标路径实时提取（`IconLocation` 优先，其次 `TargetPath`，最后 `SourcePath`），仅在内存中缓存，不写入磁盘；提取失败时显示首字母色块。
+
+### 配置文件与数据位置
+
+所有设置与右侧面板应用都保存在同一个 JSON 文件中：
+
+```text
+%LocalAppData%\KeyDeck\panels.json
+```
+
+常见完整路径为 `C:\Users\<用户名>\AppData\Local\KeyDeck\panels.json`。文件不存在时启动会生成默认配置；文件缺失、IO 异常或 JSON 损坏时回退到默认配置（6 个默认分组：编程 / 办公 / 系统 / 网络 / 娱乐 / 游戏，5×4 网格，左右布局）。
+
+示例：
+
+```json
+{
+  "layout": {
+    "mode": "LeftRight",
+    "splitRatio": 0.4146341463414634
+  },
+  "panel": {
+    "columns": 5,
+    "rows": 4,
+    "activeTabIndex": 0,
+    "tabs": [
+      {
+        "name": "编程",
+        "items": [
+          {
+            "name": "Notepad",
+            "targetPath": "C:\\Windows\\System32\\notepad.exe",
+            "arguments": null,
+            "workingDirectory": null
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `layout.mode` | `LeftRight`（左右分栏，默认）或 `TopBottom`（上下分栏）；非法值回退 `LeftRight` |
+| `layout.splitRatio` | 搜索区占比，`0.2` ~ `0.8`，默认约 `0.4146`（上下布局时为高度占比） |
+| `panel.columns` / `panel.rows` | 网格列数 `1` ~ `9`（默认 `5`）与行数 `1` ~ `6`（默认 `4`） |
+| `panel.activeTabIndex` | 当前激活分组下标，从 `0` 开始 |
+| `panel.tabs[].name` | 分组名称，空值回退为 `未命名` |
+| `panel.tabs[].items[]` | 格子列表，最多 `columns × rows` 个；字段 `name`、`targetPath`、`arguments`、`workingDirectory` |
+
+- 在界面中修改分组 / 网格 / 格子后自动保存：等待 500ms 防抖合并写入，先写 `panels.json.tmp`，再原子替换为 `panels.json`（UTF-8 无 BOM、缩进 JSON、camelCase 命名）。
+- 手工编辑 `panels.json` 后，可在托盘菜单点击「重新加载配置」立即生效，或重启程序生效。
+- 不写入磁盘的数据：左侧搜索的应用列表（每次启动扫描开始菜单）、图标缓存（仅内存）、当前是否「已固定」、热键占用回退结果。
+- 目前切换左右 / 上下布局与分栏比例需编辑 `panels.json`（暂无设置界面）。
+
+### 图标与图片资源
+
+- 根目录 `logo.jpg` 为图标源图，已裁剪为圆角方形透明图标：`src/KeyDeck/Assets/keydeck.ico`（16/20/24/32/40/48/64/128/256 多尺寸）用作 `KeyDeck.exe` 程序图标，`src/KeyDeck/Assets/keydeck-256.png` 作为嵌入资源用于窗口图标与托盘图标。
+- 根目录 `banner.jpg` 用作本 README 顶部横幅。
 
 ## 设计思路
 
@@ -58,13 +146,13 @@
 
 ### 6. 性能实测
 
-测量环境：Windows 11 x64、150% 缩放、.NET 11 SDK、Release NativeAOT（win-x64），5 次独立冷启动取平均。
+测量环境：Windows 11 x64、150% 缩放、.NET 11 SDK、Release NativeAOT（win-x64），3 次独立冷启动取平均。
 
 | 指标 | 设计目标 | 实测结果 |
 | --- | --- | --- |
-| Release 单文件体积 | < 12 MB | **12,283,392 字节 ≈ 11.71 MB**（仅 `KeyDeck.exe`，另有调试符号 pdb） |
-| 冷启动到托盘就绪（隐藏驻留） | < 30 ms | 平均约 **99 ms**（区间 78 ~ 141 ms） |
-| 静默常驻内存 | 15 ~ 25 MB | 工作集约 **39 MB**，私有内存约 **31 ~ 32 MB** |
+| Release 单文件体积 | < 12 MB | **12,590,592 字节 ≈ 12.01 MB**（含图标资源与内置 PNG 解码，另有调试符号 pdb） |
+| 冷启动到托盘就绪（隐藏驻留） | < 30 ms | 平均约 **122 ms**（区间 92 ~ 181 ms） |
+| 静默常驻内存 | 15 ~ 25 MB | 工作集约 **41 MB**，私有内存约 **32 ~ 33 MB** |
 | 单元测试 | 全部通过 | **147 项全部通过**（失败 0、跳过 0） |
 
 启动与常驻内存距离设计目标仍有差距，后续可在渲染管线 / GC 配置方向继续优化。
@@ -95,7 +183,10 @@ KeyDeck.sln
 │       └── KeyDeckJsonContext.cs      # System.Text.Json 源生成上下文
 ├── src/KeyDeck/                       # Windows 桌面入口（net11.0-windows，PublishAot）
 │   ├── Program.cs                     # [STAThread] 单实例守卫 + AwAppBuilder 启动
-│   ├── KeyDeckApp.cs                  # 窗口生命周期、热键、托盘、多屏定位
+│   ├── KeyDeckApp.cs                  # 窗口生命周期、图标、热键、托盘、多屏定位
+│   ├── Assets/
+│   │   ├── keydeck.ico                # 程序图标（多尺寸 ICO）
+│   │   └── keydeck-256.png            # 窗口 / 托盘图标（嵌入资源）
 │   ├── Platform/
 │   │   ├── NativeMethods.cs           # [LibraryImport] Win32 互操作
 │   │   └── AppIcons.cs                # 图标提取（HICON → RGBA）
@@ -125,7 +216,7 @@ dotnet test KeyDeck.sln
 dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=true
 ```
 
-发布产物位于 `src/KeyDeck/bin/Release/net11.0-windows/win-x64/publish/KeyDeck.exe`。
+发布产物位于 `src/KeyDeck/bin/Release/net11.0-windows/win-x64/publish/KeyDeck.exe`，为自包含单文件，目标机器无需预装 .NET 运行时（Debug 构建运行需要 .NET 11 运行时）。
 
 若 Visual Studio / Windows SDK 安装在自定义位置，ILCompiler 的 vcvars 探测可能找不到 SDK 库路径；可显式提供环境变量并启用环境工具链模式：
 
@@ -137,12 +228,7 @@ $env:LIB  = "$msvc\ATLMFC\lib\x64;$msvc\lib\x64;$sdk\um\x64;$sdk\ucrt\x64"
 dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=true -p:IlcUseEnvironmentalTools=true
 ```
 
-运行 `KeyDeck.exe` 后程序隐藏驻留托盘：
-
-- `Alt+Space`（被占用时为 `Ctrl+Alt+Space`）呼出 / 隐藏窗口；`Esc` 或失焦隐藏；
-- 搜索框输入应用名后 `Enter` 启动（`Ctrl+Enter` 以管理员身份启动）；点击结果同样启动；
-- 右侧面板：`Tab` / `Ctrl+1~9` / 滚轮切换分组，空查询按 `1~9` 快速启动当前分组前 9 格；右键标签或格子编辑 / 删除；`+` 新建分组；`列×行` 按钮调整网格；拖入文件、文件夹或 `.lnk` 添加到当前分组；
-- 托盘右键菜单可「显示 / 隐藏」「重新加载配置」或「退出」。
+运行 `KeyDeck.exe` 后的详细操作见上文「使用说明」章节。
 
 ## 当前状态
 
@@ -156,7 +242,8 @@ dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=tru
 - 真实 OLE 拖放（文件 / 文件夹 / `.lnk`）添加格子；
 - Tab / Ctrl+1~9 / 滚轮切换分组与空查询数字快捷启动；
 - 源生成 JSON 持久化、防抖原子写入、重启与托盘重载恢复；
-- NativeAOT 发布（约 11.71 MB 单文件）及真实桌面冒烟（热键呼出、搜索启动 Notepad3、托盘显隐、左右 / 上下布局、面板交互与持久化）。
+- 由 `logo.jpg` 生成的多尺寸透明程序图标（`keydeck.ico`）及窗口 / 托盘应用图标；
+- NativeAOT 发布（约 12.01 MB 单文件）及真实桌面冒烟（热键呼出、搜索启动 Notepad3、托盘显隐、左右 / 上下布局、面板交互与持久化）。
 
 任务追踪使用 BeadSharp (`bds`)，状态保存在 `.bdsharp/`，可用 `bds ready` 查看当前可执行任务。
 
