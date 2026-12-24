@@ -22,6 +22,11 @@ public sealed class PanelTab
             item.TargetId = string.IsNullOrWhiteSpace(item.TargetId) ? null : item.TargetId.Trim();
             if (string.IsNullOrWhiteSpace(item.Arguments)) item.Arguments = null;
             if (string.IsNullOrWhiteSpace(item.WorkingDirectory)) item.WorkingDirectory = null;
+            if (string.IsNullOrWhiteSpace(item.ToolTip)) item.ToolTip = null;
+            else item.ToolTip = item.ToolTip.Trim();
+            if (string.IsNullOrWhiteSpace(item.IconLocation)) item.IconLocation = null;
+            else item.IconLocation = item.IconLocation.Trim();
+            if (!Enum.IsDefined(item.WindowState)) item.WindowState = PanelWindowState.Normal;
 
             if (item.Kind == PanelItemKind.App)
             {
@@ -35,6 +40,10 @@ public sealed class PanelTab
                 item.Name = (item.Name ?? string.Empty).Trim();
                 item.Arguments = null;
                 item.WorkingDirectory = null;
+                item.RunAsAdmin = false;
+                item.WindowState = PanelWindowState.Normal;
+                item.ToolTip = null;
+                item.IconLocation = null;
             }
         }
     }

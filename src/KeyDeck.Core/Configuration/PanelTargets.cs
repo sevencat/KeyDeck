@@ -48,6 +48,50 @@ public sealed class PanelItemKindJsonConverter : JsonConverter<PanelItemKind>
     }
 }
 
+[JsonConverter(typeof(PanelWindowStateJsonConverter))]
+public enum PanelWindowState
+{
+    Normal,
+    Maximized,
+    Minimized,
+}
+
+/// <summary>
+/// Reads/writes <see cref="PanelWindowState"/> as a string; missing or unknown values fall back
+/// to <see cref="PanelWindowState.Normal"/>.
+/// </summary>
+public sealed class PanelWindowStateJsonConverter : JsonConverter<PanelWindowState>
+{
+    public override PanelWindowState Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            string? value = reader.GetString();
+            if (!string.IsNullOrWhiteSpace(value) &&
+                Enum.TryParse(value, ignoreCase: true, out PanelWindowState state) &&
+                Enum.IsDefined(state))
+            {
+                return state;
+            }
+            return PanelWindowState.Normal;
+        }
+
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int number) &&
+            Enum.IsDefined(typeof(PanelWindowState), number))
+        {
+            return (PanelWindowState)number;
+        }
+
+        return PanelWindowState.Normal;
+    }
+
+    public override void Write(Utf8JsonWriter writer, PanelWindowState value, JsonSerializerOptions options)
+    {
+        string text = Enum.IsDefined(value) ? value.ToString() : nameof(PanelWindowState.Normal);
+        writer.WriteStringValue(text);
+    }
+}
+
 /// <summary>Resolved panel target shown by the selector and used for Feature/Script cells.</summary>
 public sealed record PanelTarget(
     PanelItemKind Kind,
@@ -72,6 +116,9 @@ public interface IPanelTargetCatalog
 public interface IPanelItemDispatcher
 {
     void Launch(ShortcutItem item);
+
+    /// <summary>Launches the cell elevated ("使用管理员启动"); App cells only.</summary>
+    void LaunchAsAdministrator(ShortcutItem item);
 }
 
 /// <summary>Filters selector targets by name/description/group/keywords using app-search scoring.</summary>

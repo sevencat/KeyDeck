@@ -1,0 +1,68 @@
+using AwAUI;
+using AwAUI.Graphics;
+using AwAUI.Platform;
+using AwAUI.UI;
+using KeyDeck.Storage.Records;
+
+namespace KeyDeck.UI.Scripts;
+
+/// <summary>Standalone AwAUI window hosting <see cref="ScriptManagerView"/>.</summary>
+public sealed class ScriptManagerWindow
+{
+    readonly Window _window;
+    readonly ScriptManagerView _view;
+
+    public ScriptManagerWindow(
+        Func<IReadOnlyList<ScriptRecord>> list,
+        Func<string?, string, string, ScriptRecord> save,
+        Func<string, bool> delete,
+        Func<IReadOnlyList<ScriptRecord>> reload,
+        Func<string?>? openFolder,
+        string scriptsDirectory,
+        Bitmap? icon = null)
+    {
+        _view = new ScriptManagerView(list, save, delete, reload, openFolder, scriptsDirectory);
+        _window = new Window(new WindowOptions
+        {
+            Title = "脚本管理",
+            Size = new Size(820, 620),
+            MinWidth = 640,
+            MinHeight = 480,
+            Resizable = true,
+            ShowInTaskbar = true,
+            Topmost = true,
+            Decorations = WindowDecorations.System,
+            Backdrop = WindowBackdrop.Acrylic,
+            CornerPreference = WindowCornerPreference.Round,
+            Theme = WindowTheme.Dark,
+            StartupLocation = WindowStartupLocation.CenterScreen,
+            Icon = icon,
+        })
+        {
+            Content = _view,
+        };
+        _window.Closed += _ => _view.HandleWindowClosed();
+    }
+
+    public bool IsClosed => _window.IsClosed;
+
+    public void Show()
+    {
+        if (_window.IsClosed)
+            return;
+        _window.Show();
+        _window.Activate();
+    }
+
+    public void Activate()
+    {
+        if (!_window.IsClosed)
+            _window.Activate();
+    }
+
+    public void Close()
+    {
+        if (!_window.IsClosed)
+            _window.Close();
+    }
+}

@@ -104,6 +104,60 @@ internal static unsafe class NativeInput
         }
     }
 
+    public static void MouseClickDrag(
+        AutomationState state,
+        string button,
+        long x1,
+        long y1,
+        long x2,
+        long y2,
+        int speed,
+        bool relative)
+    {
+        int startX;
+        int startY;
+        int endX;
+        int endY;
+
+        if (relative)
+        {
+            NativeMethods.POINT current;
+            NativeMethods.GetCursorPos(&current);
+            startX = current.X + (int)x1;
+            startY = current.Y + (int)y1;
+            endX = current.X + (int)x2;
+            endY = current.Y + (int)y2;
+        }
+        else
+        {
+            (startX, startY) = ToScreen(state, x1, y1);
+            (endX, endY) = ToScreen(state, x2, y2);
+        }
+
+        (uint down, uint up) = button.ToLowerInvariant() switch
+        {
+            "right" or "r" => (NativeMethods.MOUSEEVENTF_RIGHTDOWN, NativeMethods.MOUSEEVENTF_RIGHTUP),
+            "middle" or "m" => (NativeMethods.MOUSEEVENTF_MIDDLEDOWN, NativeMethods.MOUSEEVENTF_MIDDLEUP),
+            _ => (NativeMethods.MOUSEEVENTF_LEFTDOWN, NativeMethods.MOUSEEVENTF_LEFTUP),
+        };
+
+        NativeMethods.SetCursorPos(startX, startY);
+        NativeMethods.SendMouse(down);
+
+        int steps = 8;
+        int pauseMs = speed > 0 ? Math.Min(speed, 50) : 0;
+        for (int step = 1; step <= steps; step++)
+        {
+            int currentX = startX + (endX - startX) * step / steps;
+            int currentY = startY + (endY - startY) * step / steps;
+            NativeMethods.SetCursorPos(currentX, currentY);
+            if (pauseMs > 0 && step < steps)
+                Thread.Sleep(pauseMs);
+        }
+
+        NativeMethods.SendMouse(up);
+    }
+
     static (int X, int Y) ToScreen(AutomationState state, long x, long y)
     {
         string mode = state.GetCoordMode("mouse");

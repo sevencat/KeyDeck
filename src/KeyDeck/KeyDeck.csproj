@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <PackageReference Include="AwAUI.Desktop.App" Version="0.3.13" />
+    <PackageReference Include="AwAUI.Arc.Markdown" Version="0.1.17" />
     <ProjectReference Include="..\KeyDeck.Core\KeyDeck.Core.csproj" />
     <ProjectReference Include="..\KeyDeck.Storage\KeyDeck.Storage.csproj" />
     <ProjectReference Include="..\AutoHotkeySharp\AutoHotkeySharp.csproj" />

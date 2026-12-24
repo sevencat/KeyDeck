@@ -5,7 +5,10 @@ namespace KeyDeck.Core.Apps;
 
 public static class AppLauncher
 {
-    public static ProcessStartInfo CreateStartInfo(AppEntry entry, bool runAsAdministrator = false)
+    public static ProcessStartInfo CreateStartInfo(
+        AppEntry entry,
+        bool runAsAdministrator = false,
+        ProcessWindowStyle windowStyle = ProcessWindowStyle.Normal)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
@@ -36,9 +39,13 @@ public static class AppLauncher
             WorkingDirectory = workingDirectory,
             UseShellExecute = true,
             Verb = runAsAdministrator ? "runas" : string.Empty,
+            WindowStyle = windowStyle,
         };
     }
 
-    public static Process? Launch(AppEntry entry, bool runAsAdministrator = false) =>
-        Process.Start(CreateStartInfo(entry, runAsAdministrator));
+    public static Process? Launch(
+        AppEntry entry,
+        bool runAsAdministrator = false,
+        ProcessWindowStyle windowStyle = ProcessWindowStyle.Normal) =>
+        Process.Start(CreateStartInfo(entry, runAsAdministrator, windowStyle));
 }

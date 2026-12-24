@@ -15,6 +15,20 @@ internal static unsafe partial class NativeMethods
     internal const int SW_MAXIMIZE = 3;
 
     internal const uint WM_CLOSE = 0x0010;
+    internal const uint WM_SETTEXT = 0x000C;
+    internal const uint WM_GETTEXT = 0x000D;
+    internal const uint WM_GETTEXTLENGTH = 0x000E;
+    internal const uint WM_MOUSEMOVE = 0x0200;
+    internal const uint WM_LBUTTONDOWN = 0x0201;
+    internal const uint WM_LBUTTONUP = 0x0202;
+    internal const uint WM_RBUTTONDOWN = 0x0204;
+    internal const uint WM_RBUTTONUP = 0x0205;
+    internal const uint WM_MBUTTONDOWN = 0x0207;
+    internal const uint WM_MBUTTONUP = 0x0208;
+    internal const uint BM_CLICK = 0x00F5;
+    internal const int MK_LBUTTON = 0x0001;
+    internal const int MK_RBUTTON = 0x0002;
+    internal const int MK_MBUTTON = 0x0010;
 
     internal const uint SWP_NOZORDER = 0x0004;
     internal const uint SWP_NOACTIVATE = 0x0010;
@@ -205,6 +219,18 @@ internal static unsafe partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    internal static partial IntPtr SendMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial IntPtr SendMessageStringW(IntPtr hWnd, uint Msg, IntPtr wParam, string lParam);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial IntPtr FindWindowExW(IntPtr hWndParent, IntPtr hWndChildAfter, string? lpszClass, string? lpszWindow);
+
+    [LibraryImport("user32.dll")]
+    internal static partial int MapWindowPoints(IntPtr hWndFrom, IntPtr hWndTo, POINT* lpPoints, uint cPoints);
+
     [LibraryImport("user32.dll")]
     internal static partial int GetSystemMetrics(int nIndex);
 
@@ -254,6 +280,10 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport("kernel32.dll")]
     internal static partial uint GetCurrentThreadId();
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool Beep(uint dwFreq, uint dwDuration);
 
     // shell32
 

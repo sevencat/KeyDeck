@@ -8,12 +8,16 @@ namespace KeyDeck.UI.Settings;
 public sealed class SettingsView : Component
 {
     readonly FeatureRegistry _registry;
+    readonly Action? _openCLaunchImport;
+    readonly Action? _openScriptManager;
     readonly State<int> _revision = new(0);
     readonly State<string?> _error = new((string?)null);
 
-    public SettingsView(FeatureRegistry registry)
+    public SettingsView(FeatureRegistry registry, Action? openCLaunchImport = null, Action? openScriptManager = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+        _openCLaunchImport = openCLaunchImport;
+        _openScriptManager = openScriptManager;
     }
 
     protected override string? GlobalStyleSheet => SettingsStyles.Css;
@@ -24,6 +28,23 @@ public sealed class SettingsView : Component
         string? error = _error.Value;
 
         var list = new Div { Class = "settings-list" };
+        if (_openCLaunchImport is not null)
+        {
+            list.Children.Add(BuildActionCard(
+                "CLaunch 导入",
+                "从 CLaunch.ini 导入分组与快捷项，覆盖当前右侧面板（布局方向与比例保留）。",
+                "导入 CLaunch 配置…",
+                _openCLaunchImport));
+        }
+        if (_openScriptManager is not null)
+        {
+            list.Children.Add(BuildActionCard(
+                "脚本管理",
+                "新建、编辑、保存或删除用户 AHK 脚本，也可重新扫描脚本目录；保存后立即生效并同步到搜索与面板选择器。",
+                "管理脚本…",
+                _openScriptManager));
+        }
+
         foreach (FunctionGroup group in _registry.Groups)
         {
             bool enabled = _registry.IsGroupEnabled(group.Id);
@@ -103,6 +124,29 @@ public sealed class SettingsView : Component
 
         return new Div { Class = "settings-root", Children = rootChildren };
     }
+
+    static Div BuildActionCard(string title, string description, string buttonLabel, Action action) => new()
+    {
+        Class = "settings-import",
+        Children =
+        [
+            new Div
+            {
+                Class = "settings-import-meta",
+                Children =
+                [
+                    new Text(title) { Class = "settings-import-title" },
+                    new Text(description) { Class = "settings-import-desc" },
+                ],
+            },
+            new Div
+            {
+                Class = "settings-import-btn",
+                OnClick = _ => action(),
+                Children = [new Text(buttonLabel) { Class = "settings-import-btn-text" }],
+            },
+        ],
+    };
 
     void OnToggle(FunctionGroup group, bool enabled)
     {

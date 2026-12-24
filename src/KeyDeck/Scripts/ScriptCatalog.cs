@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using AHK;
 using KeyDeck.Core.Features;
 using KeyDeck.Core.Search;
@@ -21,6 +22,17 @@ public sealed class ScriptCatalog
 
     const string DefaultUserScriptDescription = "用户脚本";
     const string BuiltinScriptFileName = "clear-recycle-bin.ahk";
+
+    public const int MaxUserScriptLength = 512 * 1024;
+
+    static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    static readonly HashSet<string> ReservedFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
 
     readonly KeyDeckDatabase _database;
     readonly FeatureRegistry _registry;
@@ -207,6 +219,163 @@ public sealed class ScriptCatalog
         if (purgeData)
             CleanupScriptData(scriptId);
         return removed;
+    }
+
+    /// <summary>
+    /// Creates a new user script file or updates an existing one (optionally renaming it) and
+    /// keeps its id, script data and BLite metadata stable. Writes UTF-8 (no BOM) into the
+    /// user scripts directory and refreshes its search entry immediately.
+    /// </summary>
+    public ScriptRecord SaveUserScript(string? scriptId, string fileName, string source)
+    {
+        string normalizedFileName = NormalizeScriptFileName(fileName);
+        string text = source ?? string.Empty;
+        if (text.Length > MaxUserScriptLength)
+            throw new ArgumentException($"脚本内容过长（最多 {MaxUserScriptLength / 1024} KB）。");
+
+        ScriptRecord? existing = null;
+        if (!string.IsNullOrWhiteSpace(scriptId))
+        {
+            existing = _database.Scripts.Get(scriptId)
+                ?? throw new InvalidOperationException($"脚本不存在：{scriptId}");
+            if (existing.IsBuiltin)
+                throw new InvalidOperationException("内置脚本不可编辑。");
+        }
+
+        List<ScriptRecord> records = _database.Scripts.List().ToList();
+        foreach (ScriptRecord record in records)
+        {
+            if (record.IsBuiltin)
+                continue;
+            if (existing is not null && string.Equals(record.Id, existing.Id, StringComparison.Ordinal))
+                continue;
+            if (string.Equals(record.FileName, normalizedFileName, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"同名脚本已存在：{normalizedFileName}");
+        }
+
+        Directory.CreateDirectory(UserScriptsDirectory);
+        string newPath = Path.Combine(UserScriptsDirectory, normalizedFileName);
+        string fullNewPath = Path.GetFullPath(newPath);
+        string? oldPath = existing is not null
+            && !string.IsNullOrWhiteSpace(existing.FileName)
+            && !string.Equals(existing.FileName, normalizedFileName, StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(UserScriptsDirectory, existing.FileName)
+                : null;
+        string? fullOldPath = oldPath is null ? null : Path.GetFullPath(oldPath);
+        bool samePhysicalFile = fullOldPath is not null
+            && string.Equals(fullOldPath, fullNewPath, StringComparison.OrdinalIgnoreCase);
+        bool overwritesKnownFile = existing is not null
+            && !string.IsNullOrWhiteSpace(existing.FileName)
+            && string.Equals(
+                Path.GetFullPath(Path.Combine(UserScriptsDirectory, existing.FileName)),
+                fullNewPath,
+                StringComparison.OrdinalIgnoreCase);
+        if (File.Exists(newPath) && !overwritesKnownFile)
+            throw new InvalidOperationException($"脚本文件已存在：{normalizedFileName}，请更换文件名或先重新扫描。");
+
+        File.WriteAllText(newPath, text, Utf8NoBom);
+        if (fullOldPath is not null && !samePhysicalFile && File.Exists(oldPath!))
+            File.Delete(oldPath!);
+
+        byte[] bytes = Utf8NoBom.GetBytes(text);
+        string contentHash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        string baseName = Path.GetFileNameWithoutExtension(normalizedFileName);
+        string derivedDescription = DeriveDescription(text);
+        string description = string.IsNullOrWhiteSpace(derivedDescription)
+            ? DefaultUserScriptDescription
+            : derivedDescription;
+        long now = StorageTimestamps.NowMs();
+
+        ScriptRecord saved;
+        if (existing is null)
+        {
+            saved = new ScriptRecord
+            {
+                Id = MakeUserId(contentHash, records.Select(record => record.Id)),
+                Name = baseName,
+                Description = description,
+                FileName = normalizedFileName,
+                Source = text,
+                ContentHash = contentHash,
+                Enabled = true,
+                IsBuiltin = false,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+        }
+        else
+        {
+            saved = existing;
+            string previousBaseName = string.IsNullOrWhiteSpace(existing.FileName)
+                ? string.Empty
+                : Path.GetFileNameWithoutExtension(existing.FileName);
+            bool renamed = !string.Equals(existing.FileName, normalizedFileName, StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(existing.Name)
+                || (renamed && string.Equals(existing.Name, previousBaseName, StringComparison.OrdinalIgnoreCase)))
+            {
+                saved.Name = baseName;
+            }
+            saved.Description = description;
+            saved.FileName = normalizedFileName;
+            saved.Source = text;
+            saved.ContentHash = contentHash;
+            saved.Enabled = true;
+            saved.IsBuiltin = false;
+            saved.UpdatedAt = now;
+        }
+
+        _database.Scripts.Save(saved);
+        RegisterScriptFeature(saved, isBuiltin: false, baseName);
+        return saved;
+    }
+
+    /// <summary>
+    /// Deletes a user script file, its metadata and search entry. Script data and secrets are
+    /// preserved, matching <see cref="DeleteScript"/>.
+    /// </summary>
+    public bool DeleteUserScript(string scriptId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(scriptId);
+        ScriptRecord? record = _database.Scripts.Get(scriptId);
+        if (record is null)
+            return false;
+        if (record.IsBuiltin)
+            throw new InvalidOperationException("内置脚本不可删除。");
+        if (!string.IsNullOrWhiteSpace(record.FileName))
+        {
+            string path = Path.Combine(UserScriptsDirectory, record.FileName);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException($"无法删除脚本文件：{ex.Message}", ex);
+                }
+            }
+        }
+        return DeleteScript(scriptId);
+    }
+
+    static string NormalizeScriptFileName(string fileName)
+    {
+        string name = (fileName ?? string.Empty).Trim();
+        if (name.Length == 0)
+            throw new ArgumentException("请输入脚本文件名。");
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\'))
+            throw new ArgumentException("脚本文件名包含非法字符。");
+        if (!name.EndsWith(".ahk", StringComparison.OrdinalIgnoreCase))
+            name += ".ahk";
+        if (name.Length > 120)
+            throw new ArgumentException("脚本文件名过长（最多 120 个字符）。");
+        string stem = Path.GetFileNameWithoutExtension(name);
+        if (string.IsNullOrWhiteSpace(stem))
+            throw new ArgumentException("请输入脚本文件名。");
+        if (ReservedFileNames.Contains(stem))
+            throw new ArgumentException("脚本文件名不能使用系统保留名称。");
+        return name;
     }
 
     /// <summary>Explicit clean-up entry for data and DPAPI secrets left behind by a deleted script.</summary>

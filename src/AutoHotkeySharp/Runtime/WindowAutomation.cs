@@ -209,7 +209,7 @@ internal static class WindowAutomation
             NativeMethods.AttachThreadInput(currentThread, foregroundThread, false);
     }
 
-    static IntPtr ResolveTarget(AutomationState state, string? winTitle)
+    internal static IntPtr ResolveTarget(AutomationState state, string? winTitle)
     {
         IntPtr hwnd = FindExisting(state, winTitle);
         if (hwnd == IntPtr.Zero)
@@ -381,7 +381,7 @@ internal static class WindowAutomation
         return criteria;
     }
 
-    static bool TryParseHwndToken(string token, out IntPtr hwnd)
+    internal static bool TryParseHwndToken(string token, out IntPtr hwnd)
     {
         hwnd = IntPtr.Zero;
         string text = token.Trim();
@@ -406,7 +406,7 @@ internal static class WindowAutomation
         return false;
     }
 
-    static string? GetWinTitleArg(object?[] args, int index)
+    internal static string? GetWinTitleArg(object?[] args, int index)
     {
         if (index >= args.Length)
             return null;

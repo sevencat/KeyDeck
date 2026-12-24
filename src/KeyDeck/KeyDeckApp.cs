@@ -1,16 +1,21 @@
+using System.Diagnostics;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Imaging;
 using AwAUI.Platform;
 using AwAUI.Threading;
 using AwAUI.UI;
+using KeyDeck.Ai;
 using KeyDeck.Core.Apps;
 using KeyDeck.Core.Configuration;
 using KeyDeck.Core.Features;
 using KeyDeck.Scripts;
 using KeyDeck.Storage;
+using KeyDeck.Storage.Records;
 using KeyDeck.UI;
+using KeyDeck.UI.Ai;
 using KeyDeck.UI.ScriptUi;
+using KeyDeck.UI.Scripts;
 using KeyDeck.UI.Settings;
 
 namespace KeyDeck;
@@ -30,9 +35,16 @@ public sealed class KeyDeckApp : Application
     MainView? _view;
     FeatureRegistry? _features;
     SettingsWindow? _settingsWindow;
+    CLaunchImportWindow? _cLaunchImportWindow;
+    ScriptManagerWindow? _scriptManagerWindow;
+    AiSettingsService? _aiSettings;
+    OpenAiChatClient? _aiClient;
+    AiChatManager? _aiChatManager;
+    AiChatWindow? _aiChatWindow;
     AwAuiScriptUiHost? _scriptUi;
     KeyDeckScriptRuntime? _scriptRuntime;
     ScriptCatalog? _scriptCatalog;
+    ScriptManager? _scriptManager;
     TrayIcon? _tray;
     GlobalHotKeyRegistration? _hotkey;
     IDispatcher? _dispatcher;
@@ -59,14 +71,19 @@ public sealed class KeyDeckApp : Application
         s_instance = this;
         _dispatcher = Lifetime.PlatformBackend?.Dispatcher;
         _appIcon = LoadAppIcon();
-        _features = KeyDeckFeatures.CreateRegistry(_database.FeatureGroups, OpenSettings);
+        _features = KeyDeckFeatures.CreateRegistry(_database.FeatureGroups, OpenSettings, OpenAiChat);
+        _aiSettings = new AiSettingsService(_database.AppSettings, _database.Secrets);
+        _aiClient = new OpenAiChatClient();
+        _aiChatManager = new AiChatManager(_features, _database.Ai, _aiSettings, _aiClient);
+        _aiChatManager.GroupDisabled += OnAiGroupDisabled;
 
-        _scriptUi = new AwAuiScriptUiHost(_dispatcher, () => _window);
+        _scriptUi = new AwAuiScriptUiHost(_dispatcher, () => _window, _appIcon);
         _scriptRuntime = new KeyDeckScriptRuntime(_database, _scriptUi);
         _scriptCatalog = new ScriptCatalog(_database, _features, _scriptRuntime);
         _scriptCatalog.Refresh();
+        _scriptManager = new ScriptManager(_scriptCatalog, _scriptRuntime);
 
-        _view = new MainView(_config, _features, _dispatcher, _scriptCatalog) { HideRequested = HideWindow, PinnedChanged = OnPinnedChanged };
+        _view = new MainView(_config, _features, _dispatcher, _scriptCatalog, _appIcon) { HideRequested = HideWindow, PinnedChanged = OnPinnedChanged };
         _view.SaveRequested = config => _configSaver.Schedule(config);
         _window = new Window(CreateWindowOptions())
         {
@@ -120,9 +137,26 @@ public sealed class KeyDeckApp : Application
     public override void OnExit(int exitCode)
     {
         s_instance = null;
+        _aiChatWindow?.CancelGeneration();
+        _aiChatWindow?.Close();
+        _aiChatWindow = null;
+        if (_aiChatManager is not null)
+        {
+            _aiChatManager.GroupDisabled -= OnAiGroupDisabled;
+            _aiChatManager.Dispose();
+            _aiChatManager = null;
+        }
+        _aiClient?.Dispose();
+        _aiClient = null;
+        _aiSettings = null;
         _settingsWindow?.Close();
         _settingsWindow = null;
+        _cLaunchImportWindow?.Close();
+        _cLaunchImportWindow = null;
+        _scriptManagerWindow?.Close();
+        _scriptManagerWindow = null;
         _features = null;
+        _scriptManager = null;
         _scriptCatalog = null;
         _scriptUi?.Dispose();
         _scriptUi = null;
@@ -267,8 +301,116 @@ public sealed class KeyDeckApp : Application
 
         if (_features is null) return;
         if (_settingsWindow is null || _settingsWindow.IsClosed)
-            _settingsWindow = new SettingsWindow(_features, _appIcon);
+            _settingsWindow = new SettingsWindow(_features, _appIcon, OpenCLaunchImport, OpenScriptManager);
         _settingsWindow.Show();
+    }
+
+    void OpenScriptManager()
+    {
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(OpenScriptManager);
+            return;
+        }
+
+        if (_scriptManager is null) return;
+        if (_scriptManagerWindow is null || _scriptManagerWindow.IsClosed)
+        {
+            _scriptManagerWindow = new ScriptManagerWindow(
+                _scriptManager.ListScripts,
+                _scriptManager.Save,
+                _scriptManager.Delete,
+                _scriptManager.Refresh,
+                OpenScriptsFolder,
+                _scriptManager.ScriptsDirectory,
+                _appIcon);
+        }
+        _scriptManagerWindow.Show();
+    }
+
+    string? OpenScriptsFolder()
+    {
+        if (_scriptManager is null)
+            return "脚本目录不可用。";
+        try
+        {
+            string directory = _scriptManager.ScriptsDirectory;
+            Directory.CreateDirectory(directory);
+            Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return $"无法打开脚本文件夹：{ex.Message}";
+        }
+    }
+
+    void OpenCLaunchImport()
+    {
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(OpenCLaunchImport);
+            return;
+        }
+
+        if (_cLaunchImportWindow is null || _cLaunchImportWindow.IsClosed)
+        {
+            _cLaunchImportWindow = new CLaunchImportWindow(
+                ImportCLaunchIni,
+                CLaunchIniImporter.FindDefaultIniPath(),
+                _appIcon,
+                _dispatcher);
+        }
+        _cLaunchImportWindow.Show();
+    }
+
+    internal CLaunchImportResult ImportCLaunchIni(string path)
+    {
+        CLaunchImportResult result = CLaunchIniImporter.ImportFile(path);
+        if (result.TabCount == 0)
+            throw new InvalidDataException("未在所选文件中找到 CLaunch 页面（[Page000] 等）。");
+        if (result.ItemCount == 0)
+            throw new InvalidDataException($"没有可导入的快捷项（已跳过 {result.Skipped.Count} 项）。");
+
+        _configSaver.Flush();
+        _config.Panel = result.Panel;
+        _config.Normalize();
+        _store.Save(_config);
+        _view?.ApplyConfig(_config);
+        return result;
+    }
+
+    void OpenAiChat()
+    {
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(OpenAiChat);
+            return;
+        }
+
+        if (_features is null || _aiChatManager is null) return;
+        if (!_features.IsGroupEnabled(KeyDeckFeatures.AiGroupId)) return;
+        if (_aiChatWindow is null || _aiChatWindow.IsClosed)
+            _aiChatWindow = new AiChatWindow(_aiChatManager, _appIcon, _dispatcher);
+        _aiChatWindow.Show();
+    }
+
+    void OnAiGroupDisabled()
+    {
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(CloseAiChat);
+            return;
+        }
+        CloseAiChat();
+    }
+
+    void CloseAiChat()
+    {
+        if (_aiChatWindow is null) return;
+        _aiChatWindow.CancelGeneration();
+        _aiChatWindow.Close();
+        _aiChatWindow = null;
     }
 
     void ExitApp()

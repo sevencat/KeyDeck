@@ -38,6 +38,15 @@ internal sealed class AutomationState
 
     public int LastError { get; set; }
 
+    /// <summary>Delay between keystrokes in milliseconds (stored for compatibility; default 10).</summary>
+    public int KeyDelay { get; set; } = 10;
+
+    /// <summary>Duration keys are held down in milliseconds (-1 = default).</summary>
+    public int KeyPressDuration { get; set; } = -1;
+
+    /// <summary>Delay between mouse clicks in milliseconds (stored for compatibility; default 10).</summary>
+    public int MouseDelay { get; set; } = 10;
+
     public string WorkingDirectory =>
         string.IsNullOrEmpty(_workingDirectory) ? Environment.CurrentDirectory : _workingDirectory;
 

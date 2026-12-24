@@ -115,4 +115,23 @@ public sealed class AppLauncherTests
         Assert.Equal("runas", info.Verb);
         Assert.True(info.UseShellExecute);
     }
+
+    [Fact]
+    public void CreateStartInfo_WindowStyle_DefaultsToNormalAndMapsRequestedStyle()
+    {
+        var entry = new AppEntry
+        {
+            Name = "Demo",
+            SourcePath = @"C:\Apps\Demo\demo.exe",
+            TargetPath = @"C:\Apps\Demo\demo.exe",
+        };
+
+        Assert.Equal(ProcessWindowStyle.Normal, AppLauncher.CreateStartInfo(entry).WindowStyle);
+        Assert.Equal(
+            ProcessWindowStyle.Maximized,
+            AppLauncher.CreateStartInfo(entry, windowStyle: ProcessWindowStyle.Maximized).WindowStyle);
+        Assert.Equal(
+            ProcessWindowStyle.Minimized,
+            AppLauncher.CreateStartInfo(entry, runAsAdministrator: true, windowStyle: ProcessWindowStyle.Minimized).WindowStyle);
+    }
 }

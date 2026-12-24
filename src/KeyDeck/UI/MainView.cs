@@ -1,3 +1,4 @@
+using AwAUI.Graphics;
 using AwAUI.Platform;
 using AwAUI.Threading;
 using AwAUI.UI;
@@ -35,7 +36,12 @@ public sealed class MainView : Component
     int _topRow;
     char? _suppressInputChar;
 
-    public MainView(AppConfig config, FeatureRegistry? features = null, IDispatcher? dispatcher = null, ScriptCatalog? scripts = null)
+    public MainView(
+        AppConfig config,
+        FeatureRegistry? features = null,
+        IDispatcher? dispatcher = null,
+        ScriptCatalog? scripts = null,
+        Bitmap? appIcon = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         _layoutMode = new State<LayoutMode>(config.Layout.Mode);
@@ -58,7 +64,8 @@ public sealed class MainView : Component
             RequestPanelSave,
             ShowError,
             FocusSearch,
-            _dispatcher);
+            _dispatcher,
+            appIcon);
         _features.GroupEnabledChanged += (_, _) => OnFeaturesChanged();
         _features.FeaturesChanged += OnFeaturesChanged;
     }
@@ -437,7 +444,7 @@ public sealed class MainView : Component
             return;
         }
 
-        if (item.Kind is SearchResultKind.Feature or SearchResultKind.Ai)
+        if (item.Kind is SearchResultKind.Feature or SearchResultKind.Ai or SearchResultKind.Script)
         {
             string? featureId = item.ItemId;
             if (string.IsNullOrEmpty(featureId)) return;

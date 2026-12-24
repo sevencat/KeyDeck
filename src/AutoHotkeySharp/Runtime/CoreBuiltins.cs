@@ -9,6 +9,7 @@ internal static class CoreBuiltins
     {
         var registry = new BuiltinFunctionRegistry();
         RegisterCoreFunctions(registry);
+        P1PureBuiltins.Register(registry);
         AutomationBuiltins.Register(registry);
         ScriptGuiBuiltins.Register(registry);
         return registry;

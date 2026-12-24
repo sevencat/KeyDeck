@@ -17,6 +17,16 @@ public sealed class ShortcutItem
 
     public string? WorkingDirectory { get; set; }
 
+    /// <summary>Launches App cells elevated by default.</summary>
+    public bool RunAsAdmin { get; set; }
+
+    public PanelWindowState WindowState { get; set; } = PanelWindowState.Normal;
+
+    public string? ToolTip { get; set; }
+
+    /// <summary>Optional icon override (exe/dll/ico path) extracted instead of <see cref="TargetPath"/>.</summary>
+    public string? IconLocation { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsReference => Kind != PanelItemKind.App;
 
@@ -27,6 +37,7 @@ public sealed class ShortcutItem
         TargetPath = TargetPath,
         Arguments = Arguments,
         WorkingDirectory = WorkingDirectory,
+        IconLocation = IconLocation,
     };
 }
 

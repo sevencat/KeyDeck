@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AwAUI.Threading;
 using KeyDeck.Core.Apps;
 using KeyDeck.Core.Configuration;
@@ -36,7 +37,27 @@ public sealed class PanelItemDispatcher : IPanelItemDispatcher
         _dispatcher = dispatcher;
     }
 
-    public void Launch(ShortcutItem item)
+    public void Launch(ShortcutItem item) => LaunchCore(item, runAsAdministrator: false);
+
+    public void LaunchAsAdministrator(ShortcutItem item) => LaunchCore(item, runAsAdministrator: true);
+
+    /// <summary>Builds the start info for an App cell, honoring its default elevation and window state.</summary>
+    public static ProcessStartInfo CreateAppStartInfo(ShortcutItem item, bool runAsAdministrator = false)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ProcessWindowStyle windowStyle = item.WindowState switch
+        {
+            PanelWindowState.Maximized => ProcessWindowStyle.Maximized,
+            PanelWindowState.Minimized => ProcessWindowStyle.Minimized,
+            _ => ProcessWindowStyle.Normal,
+        };
+        return AppLauncher.CreateStartInfo(
+            item.ToAppEntry(),
+            runAsAdministrator || item.RunAsAdmin,
+            windowStyle);
+    }
+
+    void LaunchCore(ShortcutItem item, bool runAsAdministrator)
     {
         if (item is null)
         {
@@ -54,7 +75,7 @@ public sealed class PanelItemDispatcher : IPanelItemDispatcher
         switch (target.Kind)
         {
             case PanelItemKind.App:
-                LaunchApp(item, displayName);
+                LaunchApp(item, displayName, runAsAdministrator);
                 break;
             case PanelItemKind.Feature:
                 _ = ActivateFeatureAsync(target.Id, displayName);
@@ -68,11 +89,11 @@ public sealed class PanelItemDispatcher : IPanelItemDispatcher
         }
     }
 
-    void LaunchApp(ShortcutItem item, string displayName)
+    void LaunchApp(ShortcutItem item, string displayName, bool runAsAdministrator)
     {
         try
         {
-            AppLauncher.Launch(item.ToAppEntry());
+            Process.Start(CreateAppStartInfo(item, runAsAdministrator));
             _onLaunched();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

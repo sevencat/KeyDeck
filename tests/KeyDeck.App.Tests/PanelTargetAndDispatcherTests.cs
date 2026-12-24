@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using AHK;
 using KeyDeck.Core.Configuration;
@@ -38,18 +39,6 @@ public sealed class PanelTargetAndDispatcherTests : IDisposable
     {
         using var database = new KeyDeckDatabase(_databaseDirectory);
         FeatureRegistry registry = KeyDeckFeatures.CreateRegistry(database.FeatureGroups);
-        registry.RegisterFeature(new BuiltinFeature
-        {
-            Id = "builtin.ai",
-            GroupId = KeyDeckFeatures.AiGroupId,
-            Name = "AI 问答",
-            Description = "内置 AI 对话",
-            Keywords = ["ai", "chat"],
-            Icon = "AI",
-            SearchEntry = true,
-            SearchKind = SearchResultKind.Ai,
-            Activate = _ => Task.CompletedTask,
-        });
         var catalog = new ScriptCatalog(database, registry, (_, _) =>
             Task.FromResult(new ScriptResult(0, null, TimeSpan.Zero)));
         catalog.Refresh();
@@ -205,5 +194,50 @@ public sealed class PanelTargetAndDispatcherTests : IDisposable
         Assert.Contains("启动失败", failures.ElementAt(2));
 
         Assert.DoesNotContain(failures, message => string.IsNullOrWhiteSpace(message));
+    }
+
+    [Fact]
+    public void Dispatcher_CreateAppStartInfo_HonorsDefaultElevationAndWindowState()
+    {
+        var normal = new ShortcutItem
+        {
+            Name = "Demo",
+            TargetPath = @"C:\Apps\demo.exe",
+        };
+        ProcessStartInfo plain = PanelItemDispatcher.CreateAppStartInfo(normal);
+        Assert.Equal(@"C:\Apps\demo.exe", plain.FileName);
+        Assert.Equal(string.Empty, plain.Verb);
+        Assert.Equal(ProcessWindowStyle.Normal, plain.WindowStyle);
+        Assert.True(plain.UseShellExecute);
+
+        ProcessStartInfo forced = PanelItemDispatcher.CreateAppStartInfo(normal, runAsAdministrator: true);
+        Assert.Equal("runas", forced.Verb);
+        Assert.Equal(ProcessWindowStyle.Normal, forced.WindowStyle);
+
+        var admin = new ShortcutItem
+        {
+            Name = "Admin",
+            TargetPath = @"C:\Apps\admin.exe",
+            Arguments = "--elevated",
+            WorkingDirectory = @"C:\Apps",
+            RunAsAdmin = true,
+            WindowState = PanelWindowState.Maximized,
+        };
+        ProcessStartInfo elevated = PanelItemDispatcher.CreateAppStartInfo(admin);
+        Assert.Equal(@"C:\Apps\admin.exe", elevated.FileName);
+        Assert.Equal("--elevated", elevated.Arguments);
+        Assert.Equal(@"C:\Apps", elevated.WorkingDirectory);
+        Assert.Equal("runas", elevated.Verb);
+        Assert.Equal(ProcessWindowStyle.Maximized, elevated.WindowStyle);
+
+        var minimized = new ShortcutItem
+        {
+            Name = "Min",
+            TargetPath = @"C:\Apps\min.exe",
+            WindowState = PanelWindowState.Minimized,
+        };
+        ProcessStartInfo minInfo = PanelItemDispatcher.CreateAppStartInfo(minimized);
+        Assert.Equal(string.Empty, minInfo.Verb);
+        Assert.Equal(ProcessWindowStyle.Minimized, minInfo.WindowStyle);
     }
 }

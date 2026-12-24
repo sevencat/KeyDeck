@@ -11,6 +11,7 @@ internal static unsafe partial class TestWindow
 {
     const uint WS_POPUP = 0x80000000;
     const uint WS_VISIBLE = 0x10000000;
+    const uint WS_CHILD = 0x40000000;
     const uint WS_EX_TOOLWINDOW = 0x00000080;
     const uint PM_REMOVE = 0x0001;
 
@@ -75,6 +76,23 @@ internal static unsafe partial class TestWindow
             200,
             120,
             IntPtr.Zero,
+            IntPtr.Zero,
+            GetModuleHandleW(null),
+            IntPtr.Zero);
+    }
+
+    public static IntPtr CreateChild(IntPtr parent, string className, string text, int x, int y, int width, int height)
+    {
+        return CreateWindowExW(
+            0,
+            className,
+            text,
+            WS_CHILD | WS_VISIBLE,
+            x,
+            y,
+            width,
+            height,
+            parent,
             IntPtr.Zero,
             GetModuleHandleW(null),
             IntPtr.Zero);

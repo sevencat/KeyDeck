@@ -16,8 +16,8 @@ public sealed class AwAuiScriptUiHost : IScriptUiHost, IScriptGuiHost, IDisposab
     readonly IScriptDialogPresenter _presenter;
     readonly IScriptGuiPresenter? _guiPresenter;
 
-    public AwAuiScriptUiHost(IDispatcher? dispatcher, Func<Window?> ownerProvider)
-        : this(dispatcher, new ScriptDialogs(dispatcher, ownerProvider), new ScriptGuiWindows())
+    public AwAuiScriptUiHost(IDispatcher? dispatcher, Func<Window?> ownerProvider, AwAUI.Graphics.Bitmap? appIcon = null)
+        : this(dispatcher, new ScriptDialogs(dispatcher, ownerProvider, appIcon), new ScriptGuiWindows(appIcon))
     {
     }
 

@@ -50,6 +50,61 @@ public sealed class PanelTargetTests
     }
 
     [Fact]
+    public void ShortcutItem_LaunchOptions_RoundTripAndLegacyDefaults()
+    {
+        var config = new AppConfig();
+        config.Panel.Tabs[0].Items.Add(new ShortcutItem
+        {
+            Name = "Admin",
+            TargetPath = @"C:\Apps\admin.exe",
+            RunAsAdmin = true,
+            WindowState = PanelWindowState.Maximized,
+            ToolTip = "  管理员工具  ",
+            IconLocation = "  C:\\Icons\\admin.ico  ",
+        });
+        config.Panel.Tabs[0].Items.Add(new ShortcutItem
+        {
+            Name = "Min",
+            TargetPath = @"C:\Apps\min.exe",
+            WindowState = PanelWindowState.Minimized,
+        });
+        config.Normalize();
+
+        string json = JsonSerializer.Serialize(config, KeyDeckJsonContext.Default.AppConfig);
+        Assert.Contains("\"runAsAdmin\": true", json);
+        Assert.Contains("\"windowState\": \"Maximized\"", json);
+        Assert.Contains("\"windowState\": \"Minimized\"", json);
+        Assert.Contains("\"toolTip\":", json);
+        Assert.Contains("\"iconLocation\": \"C:\\\\Icons\\\\admin.ico\"", json);
+
+        AppConfig loaded = JsonSerializer.Deserialize(json, KeyDeckJsonContext.Default.AppConfig)!;
+        loaded.Normalize();
+        ShortcutItem admin = loaded.Panel.Tabs[0].Items[0];
+        Assert.True(admin.RunAsAdmin);
+        Assert.Equal(PanelWindowState.Maximized, admin.WindowState);
+        Assert.Equal("管理员工具", admin.ToolTip);
+        Assert.Equal(@"C:\Icons\admin.ico", admin.IconLocation);
+        ShortcutItem min = loaded.Panel.Tabs[0].Items[1];
+        Assert.False(min.RunAsAdmin);
+        Assert.Equal(PanelWindowState.Minimized, min.WindowState);
+        Assert.Null(min.ToolTip);
+        Assert.Null(min.IconLocation);
+
+        const string legacy = """
+            {
+              "name": "Legacy",
+              "targetPath": "C:\\Apps\\legacy.exe"
+            }
+            """;
+        ShortcutItem? old = JsonSerializer.Deserialize(legacy, KeyDeckJsonContext.Default.ShortcutItem);
+        Assert.NotNull(old);
+        Assert.False(old!.RunAsAdmin);
+        Assert.Equal(PanelWindowState.Normal, old.WindowState);
+        Assert.Null(old.ToolTip);
+        Assert.Null(old.IconLocation);
+    }
+
+    [Fact]
     public void LegacyJson_MissingOrInvalidKind_DefaultsToApp()
     {
         const string legacy = """
@@ -101,6 +156,10 @@ public sealed class PanelTargetTests
                     TargetPath = "   ",
                     Arguments = " ignored ",
                     WorkingDirectory = " ignored ",
+                    RunAsAdmin = true,
+                    WindowState = PanelWindowState.Maximized,
+                    ToolTip = " ignored ",
+                    IconLocation = " ignored.ico ",
                 },
                 new ShortcutItem
                 {
@@ -115,6 +174,10 @@ public sealed class PanelTargetTests
                     Name = "   ",
                     TargetPath = @"C:\Apps\demo.exe",
                     TargetId = "stale-id",
+                    RunAsAdmin = true,
+                    WindowState = (PanelWindowState)99,
+                    ToolTip = "  悬停提示  ",
+                    IconLocation = "  ",
                 },
                 new ShortcutItem
                 {
@@ -136,6 +199,10 @@ public sealed class PanelTargetTests
         Assert.Equal(string.Empty, feature.TargetPath);
         Assert.Null(feature.Arguments);
         Assert.Null(feature.WorkingDirectory);
+        Assert.False(feature.RunAsAdmin);
+        Assert.Equal(PanelWindowState.Normal, feature.WindowState);
+        Assert.Null(feature.ToolTip);
+        Assert.Null(feature.IconLocation);
 
         ShortcutItem invalidScript = tab.Items[1];
         Assert.Equal(PanelItemKind.Script, invalidScript.Kind);
@@ -147,6 +214,10 @@ public sealed class PanelTargetTests
         Assert.Equal(PanelItemKind.App, app.Kind);
         Assert.Equal("demo", app.Name);
         Assert.Null(app.TargetId);
+        Assert.True(app.RunAsAdmin);
+        Assert.Equal(PanelWindowState.Normal, app.WindowState);
+        Assert.Equal("悬停提示", app.ToolTip);
+        Assert.Null(app.IconLocation);
 
         ShortcutItem invalidKind = tab.Items[3];
         Assert.Equal(PanelItemKind.App, invalidKind.Kind);

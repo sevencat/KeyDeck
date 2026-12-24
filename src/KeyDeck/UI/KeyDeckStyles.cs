@@ -439,9 +439,67 @@ internal static class KeyDeckStyles
             box-sizing: border-box;
         }
 
+        .claunch-cell-slot {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .claunch-cell-slot > .claunch-cell {
+            flex: 1;
+            width: 100%;
+        }
+
         .claunch-cell.is-unavailable {
             opacity: 0.45;
             border-style: dashed;
+        }
+
+        .claunch-tooltip-text {
+            color: #f2f4f8;
+            font-size: 12px;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .aw-tooltip {
+            max-width: 280px;
+            padding: 5px 9px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 7px;
+            background-color: #1b1e26;
+            color: #f2f4f8;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        }
+
+        .aw-menu-content {
+            min-width: 168px;
+            padding: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 9px;
+            background-color: #1b1e26;
+            color: #e6ebf5;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+        }
+
+        .aw-menu-content .aw-menu-item {
+            color: #e6ebf5;
+            font-size: 12px;
+            min-height: 28px;
+            padding: 5px 10px;
+            border-radius: 6px;
+        }
+
+        .aw-menu-content .aw-menu-item:hover,
+        .aw-menu-content .aw-menu-item:focus,
+        .aw-menu-content .aw-menu-item[data-state="open"] {
+            background-color: rgba(94, 140, 255, 0.30);
+        }
+
+        .aw-menu-content .aw-menu-item:disabled {
+            opacity: 0.42;
         }
 
         .claunch-cell-badge {
@@ -590,6 +648,7 @@ internal static class KeyDeckStyles
         input#keydeck-panel-path,
         input#keydeck-panel-cols,
         input#keydeck-panel-rows,
+        input#keydeck-panel-selector,
         .panel-input input {
             display: block;
             width: 100%;
@@ -613,6 +672,8 @@ internal static class KeyDeckStyles
         input#keydeck-panel-cols:focus-visible,
         input#keydeck-panel-rows:focus,
         input#keydeck-panel-rows:focus-visible,
+        input#keydeck-panel-selector:focus,
+        input#keydeck-panel-selector:focus-visible,
         .panel-input input:focus,
         .panel-input input:focus-visible {
             border-color: rgba(120, 166, 255, 0.9) !important;
@@ -624,6 +685,7 @@ internal static class KeyDeckStyles
         input#keydeck-panel-path::placeholder,
         input#keydeck-panel-cols::placeholder,
         input#keydeck-panel-rows::placeholder,
+        input#keydeck-panel-selector::placeholder,
         .panel-input input::placeholder {
             color: #8e97ab;
         }

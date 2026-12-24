@@ -25,15 +25,60 @@ public sealed class FeatureFrameworkTests
         Assert.True(registry.IsGroupEnabled(KeyDeckFeatures.AiGroupId));
 
         IReadOnlyList<BuiltinFeature> searchEntries = registry.GetEnabledSearchFeatures();
-        BuiltinFeature settings = Assert.Single(searchEntries);
-        Assert.Equal(KeyDeckFeatures.SettingsFeatureId, settings.Id);
+        Assert.Equal(2, searchEntries.Count);
+        BuiltinFeature settings = Assert.Single(searchEntries, feature => feature.Id == KeyDeckFeatures.SettingsFeatureId);
         Assert.Equal(SearchResultKind.Feature, settings.SearchKind);
+
+        BuiltinFeature ai = Assert.Single(searchEntries, feature => feature.Id == KeyDeckFeatures.AiFeatureId);
+        Assert.Equal(KeyDeckFeatures.AiGroupId, ai.GroupId);
+        Assert.Equal("AI 问答", ai.Name);
+        Assert.Equal("AI", ai.Icon);
+        Assert.Equal(SearchResultKind.Ai, ai.SearchKind);
+        Assert.Contains("聊天", ai.Keywords);
 
         Assert.True(registry.TryGetFeature(KeyDeckFeatures.SearchFeatureId, out BuiltinFeature? search));
         Assert.False(search!.SearchEntry);
         Assert.True(registry.TryGetFeature(KeyDeckFeatures.CLaunchFeatureId, out BuiltinFeature? claunch));
         Assert.False(claunch!.SearchEntry);
         Assert.Null(registry.GetGroupName("missing"));
+    }
+
+    [Fact]
+    public async Task AiFeature_IsSearchableAndFollowsGroupSwitch()
+    {
+        int opened = 0;
+        FeatureRegistry registry = KeyDeckFeatures.CreateRegistry(null, null, () => opened++);
+
+        IReadOnlyList<SearchResultItem> byName = UnifiedSearch.Search(
+            [],
+            registry.GetEnabledSearchFeatures(),
+            "AI 问答",
+            registry.GetGroupName);
+        SearchResultItem ai = Assert.Single(byName, item => item.ItemId == KeyDeckFeatures.AiFeatureId);
+        Assert.Equal(SearchResultKind.Ai, ai.Kind);
+        Assert.Equal("AI", ai.Badge);
+        Assert.Equal("AI 问答 · 内置 AI 对话与流式 Markdown 展示", ai.Subtitle);
+
+        IReadOnlyList<SearchResultItem> byKeyword = UnifiedSearch.Search(
+            [],
+            registry.GetEnabledSearchFeatures(),
+            "聊天",
+            registry.GetGroupName);
+        Assert.Contains(byKeyword, item => item.ItemId == KeyDeckFeatures.AiFeatureId && item.Kind == SearchResultKind.Ai);
+
+        Assert.True(await registry.ActivateAsync(KeyDeckFeatures.AiFeatureId));
+        Assert.Equal(1, opened);
+
+        registry.SetGroupEnabled(KeyDeckFeatures.AiGroupId, false);
+        Assert.DoesNotContain(registry.GetEnabledSearchFeatures(), feature => feature.Id == KeyDeckFeatures.AiFeatureId);
+        Assert.Empty(UnifiedSearch.Search([], registry.GetEnabledSearchFeatures(), "AI 问答", registry.GetGroupName));
+        Assert.False(await registry.ActivateAsync(KeyDeckFeatures.AiFeatureId));
+        Assert.Equal(1, opened);
+
+        registry.SetGroupEnabled(KeyDeckFeatures.AiGroupId, true);
+        Assert.Contains(registry.GetEnabledSearchFeatures(), feature => feature.Id == KeyDeckFeatures.AiFeatureId);
+        Assert.True(await registry.ActivateAsync(KeyDeckFeatures.AiFeatureId));
+        Assert.Equal(2, opened);
     }
 
     [Fact]

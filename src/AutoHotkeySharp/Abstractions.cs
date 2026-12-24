@@ -98,4 +98,14 @@ public interface IScriptInputHost
     void MouseMove(long x, long y, int speedMs, bool relative);
 
     void SetCoordMode(string targetType, string relativeTo);
+
+    /// <summary>
+    /// Drags with <paramref name="button"/> held from (x1, y1) to (x2, y2). Hosts that do not
+    /// implement dragging fall back to moving to the start point and clicking there.
+    /// </summary>
+    void MouseClickDrag(string button, long x1, long y1, long x2, long y2, int speedMs, bool relative)
+    {
+        MouseMove(x1, y1, 0, relative);
+        Click(button, null, null, 1);
+    }
 }

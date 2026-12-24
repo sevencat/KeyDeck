@@ -12,8 +12,12 @@ public static class KeyDeckFeatures
     public const string SearchFeatureId = "builtin.search";
     public const string CLaunchFeatureId = "builtin.claunch";
     public const string SettingsFeatureId = "builtin.settings";
+    public const string AiFeatureId = "builtin.ai";
 
-    public static FeatureRegistry CreateRegistry(IFeatureGroupState? state = null, Action? openSettings = null)
+    public static FeatureRegistry CreateRegistry(
+        IFeatureGroupState? state = null,
+        Action? openSettings = null,
+        Action? openAiChat = null)
     {
         var registry = new FeatureRegistry(state);
         registry.RegisterGroup(new FunctionGroup
@@ -75,6 +79,22 @@ public static class KeyDeckFeatures
             Activate = _ =>
             {
                 openSettings?.Invoke();
+                return Task.CompletedTask;
+            },
+        });
+        registry.RegisterFeature(new BuiltinFeature
+        {
+            Id = AiFeatureId,
+            GroupId = AiGroupId,
+            Name = "AI 问答",
+            Description = "内置 AI 对话与流式 Markdown 展示",
+            Keywords = ["AI 问答", "AI", "聊天", "对话", "问答", "chat", "ai", "gpt"],
+            Icon = "AI",
+            SearchEntry = true,
+            SearchKind = SearchResultKind.Ai,
+            Activate = _ =>
+            {
+                openAiChat?.Invoke();
                 return Task.CompletedTask;
             },
         });

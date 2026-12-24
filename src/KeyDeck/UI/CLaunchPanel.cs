@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using AwAUI;
 using AwAUI.Controls;
+using AwAUI.Controls.Primitives;
+using AwAUI.Graphics;
 using AwAUI.Platform;
 using AwAUI.Threading;
 using AwAUI.UI;
@@ -17,7 +20,6 @@ internal sealed class CLaunchPanel : Component
         Tab,
         Grid,
         Cell,
-        TargetCell,
         Selector,
     }
 
@@ -43,6 +45,8 @@ internal sealed class CLaunchPanel : Component
     readonly Action<AppConfig> _requestSave;
     readonly Action<string> _showError;
     readonly Action _focusSearch;
+    readonly Bitmap? _appIcon;
+    readonly List<CellPropertiesWindow> _propertyWindows = [];
 
     AppConfig _config;
 
@@ -50,7 +54,6 @@ internal sealed class CLaunchPanel : Component
     readonly State<int> _activeTab;
     readonly State<EditorKind> _editorKind = new(EditorKind.None);
     readonly State<int> _editTabIndex = new(-1);
-    readonly State<int> _editCellIndex = new(-1);
     readonly State<string> _editName = new(string.Empty);
     readonly State<string> _editPath = new(string.Empty);
     readonly State<string> _editColumns = new(string.Empty);
@@ -62,7 +65,6 @@ internal sealed class CLaunchPanel : Component
     readonly State<int> _selectorIndex = new(0);
     readonly State<string?> _selectorError = new((string?)null);
     readonly Ref<Element> _selectorSearchRef = new();
-    int _selectorReplaceIndex = -1;
 
     public CLaunchPanel(
         AppConfig config,
@@ -72,7 +74,8 @@ internal sealed class CLaunchPanel : Component
         Action<AppConfig> requestSave,
         Action<string> showError,
         Action focusSearch,
-        IDispatcher? uiDispatcher = null)
+        IDispatcher? uiDispatcher = null,
+        Bitmap? appIcon = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _icons = icons ?? throw new ArgumentNullException(nameof(icons));
@@ -82,6 +85,7 @@ internal sealed class CLaunchPanel : Component
         _requestSave = requestSave ?? throw new ArgumentNullException(nameof(requestSave));
         _showError = showError ?? throw new ArgumentNullException(nameof(showError));
         _focusSearch = focusSearch ?? throw new ArgumentNullException(nameof(focusSearch));
+        _appIcon = appIcon;
         _activeTab = new State<int>(_config.Panel.ActiveIndex);
     }
 
@@ -90,11 +94,13 @@ internal sealed class CLaunchPanel : Component
     public void ApplyConfig(AppConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        foreach (CellPropertiesWindow window in _propertyWindows)
+            window.Close();
+        _propertyWindows.Clear();
         _config = config;
         _editError.Value = null;
         _editorKind.Value = EditorKind.None;
         _editTabIndex.Value = -1;
-        _editCellIndex.Value = -1;
         ResetSelectorState();
         _activeTab.Value = config.Panel.ActiveIndex;
         _revision.Value++;
@@ -249,7 +255,6 @@ internal sealed class CLaunchPanel : Component
             EditorKind.Tab => BuildTabEditor(),
             EditorKind.Grid => BuildGridEditor(),
             EditorKind.Cell => BuildCellEditor(),
-            EditorKind.TargetCell => BuildTargetCellEditor(),
             EditorKind.Selector => BuildSelector(),
             _ => BuildGrid(active),
         };
@@ -313,7 +318,7 @@ internal sealed class CLaunchPanel : Component
             string displayName = ResolveDisplayName(captured, target);
             if (isApp)
             {
-                ImageSource? icon = _icons.GetByPath(captured.TargetPath);
+                ImageSource? icon = _icons.Get(captured.ToAppEntry());
                 if (icon is not null)
                 {
                     cellChildren.Add(new Image { Source = icon, Width = iconSize, Height = iconSize, Alt = displayName });
@@ -357,23 +362,69 @@ internal sealed class CLaunchPanel : Component
             if (!available)
                 cellClass += " is-unavailable";
 
-            grid.Children.Add(new Div
+            Node cell = new Div
             {
                 Class = cellClass,
                 OnClick = _ => LaunchItem(captured),
-                OnPointerDown = e =>
-                {
-                    if ((e.Button & PointerButtons.Right) != 0)
-                        OpenCellEditor(itemIndex);
-                },
                 Children = cellChildren,
-            });
+            };
+            grid.Children.Add(BuildCellContextMenu(itemIndex, captured, cell));
         }
 
         return new Div
         {
             Class = "claunch-body",
             Children = [grid],
+        };
+    }
+
+    Node BuildCellContextMenu(int itemIndex, ShortcutItem item, Node cell)
+    {
+        bool isApp = item.Kind == PanelItemKind.App;
+        string? tooltip = string.IsNullOrWhiteSpace(item.ToolTip) ? null : item.ToolTip.Trim();
+        Node inner = tooltip is null
+            ? cell
+            : new ToolTip
+            {
+                Content = new Text(tooltip) { Class = "claunch-tooltip-text" },
+                Children = [cell],
+                Side = Side.Top,
+                ShowDelay = 400,
+            };
+        var slot = new Div
+        {
+            Class = "claunch-cell-slot",
+            Children = [inner],
+        };
+        return new ContextMenu
+        {
+            ZOrder = 1000,
+            Children = [slot],
+            Items =
+            [
+                new MenuItem
+                {
+                    Header = "打开所在文件夹",
+                    IsEnabled = isApp,
+                    OnClick = _ => OpenContainingFolder(item),
+                },
+                new MenuItem
+                {
+                    Header = "使用管理员启动",
+                    IsEnabled = isApp,
+                    OnClick = _ => _dispatcher.LaunchAsAdministrator(item),
+                },
+                new MenuItem
+                {
+                    Header = "删除",
+                    OnClick = _ => DeleteCell(itemIndex),
+                },
+                new MenuItem
+                {
+                    Header = "属性",
+                    OnClick = _ => OpenCellProperties(itemIndex, item),
+                },
+            ],
         };
     }
 
@@ -450,7 +501,6 @@ internal sealed class CLaunchPanel : Component
 
     Node BuildCellEditor()
     {
-        bool isNew = _editCellIndex.Peek() < 0;
         var fields = new NodeList
         {
             BuildField("名称", new Input
@@ -483,79 +533,10 @@ internal sealed class CLaunchPanel : Component
         var actions = new NodeList
         {
             PanelButton("保存", "is-primary", SaveCellEditor),
-        };
-        if (!isNew)
-            actions.Add(PanelButton("删除格子", "is-danger", DeleteCellEditor));
-        actions.Add(PanelButton("取消", string.Empty, CancelEditor));
-
-        return BuildEditor(isNew ? "添加格子" : "编辑格子", fields, actions, _editError.Value);
-    }
-
-    Node BuildTargetCellEditor()
-    {
-        int index = _editCellIndex.Value;
-        PanelTab? tab = _config.Panel.ActiveTab;
-        ShortcutItem? item = tab is not null && index >= 0 && index < tab.Items.Count ? tab.Items[index] : null;
-        bool isScript = item?.Kind == PanelItemKind.Script;
-        string typeName = isScript ? "脚本" : "功能";
-        string resolvedName;
-        if (item is null)
-        {
-            resolvedName = "无效的格子";
-        }
-        else if (_targetCatalog.TryResolve(item, out PanelTarget? target, out string? reason) && target is not null)
-        {
-            resolvedName = target.Name;
-        }
-        else
-        {
-            resolvedName = $"不可用（{reason ?? "目标不存在"}）";
-        }
-
-        var fields = new NodeList
-        {
-            new Div
-            {
-                Class = "panel-field",
-                Children =
-                [
-                    new Text("类型") { Class = "panel-field-label" },
-                    new Text(typeName) { Class = "panel-field-value" },
-                ],
-            },
-            new Div
-            {
-                Class = "panel-field",
-                Children =
-                [
-                    new Text("当前目标") { Class = "panel-field-label" },
-                    new Text(resolvedName) { Class = "panel-field-value" },
-                ],
-            },
-            BuildField("显示名称（可选，留空使用目标名称）", new Input
-            {
-                Id = "keydeck-panel-name",
-                Class = "panel-input",
-                Placeholder = "留空则使用目标名称",
-                Value = _editName.Value,
-                Ref = _editFirstFieldRef,
-                OnInput = e =>
-                {
-                    _editName.Value = e.Value ?? string.Empty;
-                    _editError.Value = null;
-                },
-            }),
-        };
-
-        var actions = new NodeList
-        {
-            PanelButton("保存", "is-primary", SaveTargetCellEditor),
-            PanelButton("更换…", string.Empty, () => OpenSelectorForReplace(_editCellIndex.Peek())),
-            PanelButton("删除格子", "is-danger", DeleteCellEditor),
             PanelButton("取消", string.Empty, CancelEditor),
         };
 
-        return BuildEditor($"编辑{typeName}格子", fields, actions, _editError.Value);
+        return BuildEditor("添加格子", fields, actions, _editError.Value);
     }
 
     Node BuildSelector()
@@ -564,7 +545,6 @@ internal sealed class CLaunchPanel : Component
         _ = _selectorIndex.Value;
         string? error = _selectorError.Value;
         string tabName = _config.Panel.ActiveTab?.Name ?? "当前分组";
-        bool replacing = _selectorReplaceIndex >= 0;
         List<SelectorEntry> entries = BuildSelectorEntries();
         int selected = entries.Count == 0 ? -1 : Math.Clamp(_selectorIndex.Value, 0, entries.Count - 1);
 
@@ -628,7 +608,7 @@ internal sealed class CLaunchPanel : Component
 
         var children = new NodeList
         {
-            new Text(replacing ? $"更换「{tabName}」中的格子" : $"添加到「{tabName}」") { Class = "panel-editor-title" },
+            new Text($"添加到「{tabName}」") { Class = "panel-editor-title" },
             new Input
             {
                 Id = "keydeck-panel-selector",
@@ -794,9 +774,6 @@ internal sealed class CLaunchPanel : Component
             case EditorKind.Cell:
                 SaveCellEditor();
                 break;
-            case EditorKind.TargetCell:
-                SaveTargetCellEditor();
-                break;
             case EditorKind.Selector:
                 CommitSelector();
                 break;
@@ -889,79 +866,12 @@ internal sealed class CLaunchPanel : Component
         if (name.Length > 0)
             created.Name = name;
 
-        PanelTab? tab = _config.Panel.ActiveTab;
-        if (tab is null)
-        {
-            _editError.Value = "当前没有可用分组";
-            return;
-        }
-
-        int index = _editCellIndex.Peek();
-        if (index >= 0 && index < tab.Items.Count)
-        {
-            ShortcutItem existing = tab.Items[index];
-            if (string.Equals(existing.TargetPath, created.TargetPath, StringComparison.OrdinalIgnoreCase))
-            {
-                created = new ShortcutItem
-                {
-                    Name = name.Length > 0 ? name : existing.Name,
-                    TargetPath = existing.TargetPath,
-                    Arguments = existing.Arguments,
-                    WorkingDirectory = existing.WorkingDirectory,
-                };
-            }
-            if (!_config.Panel.ReplaceItem(index, created))
-            {
-                _editError.Value = "无法更新该格子";
-                return;
-            }
-        }
-        else if (!_config.Panel.TryAddItem(created))
+        if (!_config.Panel.TryAddItem(created))
         {
             _editError.Value = $"当前分组已满（最多 {_config.Panel.Capacity} 格）";
             return;
         }
 
-        CommitChange();
-        CloseEditor();
-    }
-
-    void DeleteCellEditor()
-    {
-        if (!_config.Panel.RemoveItem(_editCellIndex.Peek()))
-        {
-            _editError.Value = "无法删除该格子";
-            return;
-        }
-        CommitChange();
-        CloseEditor();
-    }
-
-    void SaveTargetCellEditor()
-    {
-        PanelTab? tab = _config.Panel.ActiveTab;
-        int index = _editCellIndex.Peek();
-        if (tab is null || index < 0 || index >= tab.Items.Count)
-        {
-            _editError.Value = "无法更新该格子";
-            return;
-        }
-
-        ShortcutItem existing = tab.Items[index];
-        var updated = new ShortcutItem
-        {
-            Kind = existing.Kind,
-            TargetId = existing.TargetId,
-            TargetPath = existing.TargetPath,
-            Arguments = existing.Arguments,
-            WorkingDirectory = existing.WorkingDirectory,
-            Name = _editName.Peek().Trim(),
-        };
-        if (!_config.Panel.ReplaceItem(index, updated))
-        {
-            _editError.Value = "无法更新该格子";
-            return;
-        }
         CommitChange();
         CloseEditor();
     }
@@ -976,7 +886,6 @@ internal sealed class CLaunchPanel : Component
         _editError.Value = null;
         _editorKind.Value = EditorKind.None;
         _editTabIndex.Value = -1;
-        _editCellIndex.Value = -1;
         ResetSelectorState();
         _focusSearch();
     }
@@ -1001,7 +910,6 @@ internal sealed class CLaunchPanel : Component
             _editError.Value = null;
             _editorKind.Value = EditorKind.None;
             _editTabIndex.Value = -1;
-            _editCellIndex.Value = -1;
             ResetSelectorState();
             _focusSearch();
         }
@@ -1041,29 +949,6 @@ internal sealed class CLaunchPanel : Component
         _editorToken.Value++;
     }
 
-    void OpenCellEditor(int index)
-    {
-        PanelTab? tab = _config.Panel.ActiveTab;
-        if (tab is null) return;
-        if (index < 0 || index >= tab.Items.Count)
-        {
-            OpenNewCellEditor();
-            return;
-        }
-        ShortcutItem item = tab.Items[index];
-        if (item.Kind != PanelItemKind.App)
-        {
-            OpenTargetCellEditor(index, item);
-            return;
-        }
-        _editCellIndex.Value = index;
-        _editName.Value = item.Name;
-        _editPath.Value = item.TargetPath;
-        _editError.Value = null;
-        _editorKind.Value = EditorKind.Cell;
-        _editorToken.Value++;
-    }
-
     void OpenNewCellEditor()
     {
         if (_config.Panel.ActiveTab is null) return;
@@ -1072,7 +957,6 @@ internal sealed class CLaunchPanel : Component
             _showError($"当前分组已满（最多 {_config.Panel.Capacity} 格）");
             return;
         }
-        _editCellIndex.Value = -1;
         _editName.Value = string.Empty;
         _editPath.Value = string.Empty;
         _editError.Value = null;
@@ -1080,13 +964,75 @@ internal sealed class CLaunchPanel : Component
         _editorToken.Value++;
     }
 
-    void OpenTargetCellEditor(int index, ShortcutItem item)
+    void OpenContainingFolder(ShortcutItem item)
     {
-        _editCellIndex.Value = index;
-        _editName.Value = item.Name ?? string.Empty;
-        _editError.Value = null;
-        _editorKind.Value = EditorKind.TargetCell;
-        _editorToken.Value++;
+        if (!PanelItemActions.TryCreateOpenFolderStartInfo(item, out ProcessStartInfo? info, out string? error) ||
+            info is null)
+        {
+            _showError(error ?? "无法打开所在文件夹");
+            return;
+        }
+        try
+        {
+            Process.Start(info);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _showError($"无法打开所在文件夹：{ex.Message}");
+        }
+    }
+
+    void DeleteCell(int index)
+    {
+        if (!_config.Panel.RemoveItem(index))
+        {
+            _showError("无法删除该格子");
+            return;
+        }
+        CommitChange();
+        _showError(string.Empty);
+    }
+
+    void OpenCellProperties(int index, ShortcutItem item)
+    {
+        PanelTab? tab = _config.Panel.ActiveTab;
+        if (tab is null || index < 0 || index >= tab.Items.Count) return;
+
+        PanelTarget? target = null;
+        string? resolvedName = null;
+        string? unavailableReason = null;
+        if (item.Kind != PanelItemKind.App)
+        {
+            if (_targetCatalog.TryResolve(item, out target, out string? reason) && target is not null)
+                resolvedName = target.Name;
+            else
+                unavailableReason = reason ?? "目标不存在";
+        }
+
+        _propertyWindows.RemoveAll(window => window.IsClosed);
+        var dialog = new CellPropertiesWindow(
+            item,
+            target,
+            resolvedName,
+            unavailableReason,
+            _icons.GetByPath,
+            updated => ApplyCellProperties(tab, index, updated),
+            _appIcon,
+            _uiDispatcher);
+        _propertyWindows.Add(dialog);
+        dialog.Show();
+    }
+
+    void ApplyCellProperties(PanelTab tab, int index, ShortcutItem updated)
+    {
+        if (index < 0 || index >= tab.Items.Count)
+        {
+            _showError("无法更新该格子");
+            return;
+        }
+        tab.Items[index] = updated;
+        CommitChange();
+        _showError(string.Empty);
     }
 
     void OpenSelector()
@@ -1098,19 +1044,11 @@ internal sealed class CLaunchPanel : Component
             _showError($"当前分组已满（最多 {_config.Panel.Capacity} 格）");
             return;
         }
-        OpenSelectorCore(-1);
+        OpenSelectorCore();
     }
 
-    void OpenSelectorForReplace(int index)
+    void OpenSelectorCore()
     {
-        PanelTab? tab = _config.Panel.ActiveTab;
-        if (tab is null || index < 0 || index >= tab.Items.Count) return;
-        OpenSelectorCore(index);
-    }
-
-    void OpenSelectorCore(int replaceIndex)
-    {
-        _selectorReplaceIndex = replaceIndex;
         _selectorQuery.Value = string.Empty;
         _selectorIndex.Value = 0;
         _selectorError.Value = null;
@@ -1123,14 +1061,12 @@ internal sealed class CLaunchPanel : Component
     {
         _editorKind.Value = EditorKind.None;
         _editTabIndex.Value = -1;
-        _editCellIndex.Value = -1;
         ResetSelectorState();
         _focusSearch();
     }
 
     void ResetSelectorState()
     {
-        _selectorReplaceIndex = -1;
         _selectorQuery.Value = string.Empty;
         _selectorIndex.Value = 0;
         _selectorError.Value = null;
@@ -1273,13 +1209,6 @@ internal sealed class CLaunchPanel : Component
     bool TryStorePanelItem(ShortcutItem item, out string? error)
     {
         error = null;
-        if (_selectorReplaceIndex >= 0)
-        {
-            if (_config.Panel.ReplaceItem(_selectorReplaceIndex, item))
-                return true;
-            error = "无法更新该格子";
-            return false;
-        }
         if (_config.Panel.TryAddItem(item))
             return true;
         error = $"当前分组已满（最多 {_config.Panel.Capacity} 格）";

@@ -114,6 +114,7 @@ public sealed class PanelConfigTests
             TargetPath = @"C:\Apps\demo.exe",
             Arguments = "--flag",
             WorkingDirectory = @"C:\Apps",
+            IconLocation = @"C:\Apps\demo.ico",
         };
 
         var entry = item.ToAppEntry();
@@ -123,5 +124,6 @@ public sealed class PanelConfigTests
         Assert.Equal(@"C:\Apps\demo.exe", entry.TargetPath);
         Assert.Equal("--flag", entry.Arguments);
         Assert.Equal(@"C:\Apps", entry.WorkingDirectory);
+        Assert.Equal(@"C:\Apps\demo.ico", entry.IconLocation);
     }
 }

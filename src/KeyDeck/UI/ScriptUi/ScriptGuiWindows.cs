@@ -30,6 +30,12 @@ public sealed class ScriptGuiWindows : IScriptGuiPresenter, IDisposable
     readonly Dictionary<string, ScriptGuiWindow> _windows = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Window> _menus = new(StringComparer.OrdinalIgnoreCase);
     readonly ScriptUiControlFactoryRegistry _controlFactories = new();
+    readonly AwAUI.Graphics.Bitmap? _icon;
+
+    public ScriptGuiWindows(AwAUI.Graphics.Bitmap? icon = null)
+    {
+        _icon = icon;
+    }
 
     /// <summary>Registry of host-side factories for custom (non-builtin) control types.</summary>
     public ScriptUiControlFactoryRegistry ControlFactories => _controlFactories;
@@ -51,7 +57,7 @@ public sealed class ScriptGuiWindows : IScriptGuiPresenter, IDisposable
             _windows.Remove(model.Id);
         }
 
-        var created = new ScriptGuiWindow(model, postEvent, _controlFactories);
+        var created = new ScriptGuiWindow(model, postEvent, _controlFactories, _icon);
         _windows[model.Id] = created;
         ScriptGuiWindow captured = created;
         created.Window.Closed += _ => RemoveWindow(model.Id, captured);
@@ -224,7 +230,11 @@ internal sealed class ScriptGuiWindow
     double _height;
     bool _allowClose;
 
-    public ScriptGuiWindow(ScriptUiWindowModel model, Action<ScriptUiEvent> postEvent, ScriptUiControlFactoryRegistry factories)
+    public ScriptGuiWindow(
+        ScriptUiWindowModel model,
+        Action<ScriptUiEvent> postEvent,
+        ScriptUiControlFactoryRegistry factories,
+        AwAUI.Graphics.Bitmap? icon = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(postEvent);
@@ -234,7 +244,7 @@ internal sealed class ScriptGuiWindow
         _width = model.Width;
         _height = model.Height;
         string windowId = model.Id;
-        Window = new Window(CreateOptions(model))
+        Window = new Window(CreateOptions(model, icon))
         {
             Content = _view,
         };
@@ -288,7 +298,7 @@ internal sealed class ScriptGuiWindow
         }
     }
 
-    static WindowOptions CreateOptions(ScriptUiWindowModel model)
+    static WindowOptions CreateOptions(ScriptUiWindowModel model, AwAUI.Graphics.Bitmap? icon)
     {
         var options = new WindowOptions
         {
@@ -299,6 +309,7 @@ internal sealed class ScriptGuiWindow
             Topmost = model.AlwaysOnTop,
             Theme = WindowTheme.Dark,
             StartupLocation = WindowStartupLocation.CenterScreen,
+            Icon = icon,
         };
 
         if (model.X is int x && model.Y is int y)

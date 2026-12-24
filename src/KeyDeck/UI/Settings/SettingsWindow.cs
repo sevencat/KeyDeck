@@ -12,7 +12,11 @@ public sealed class SettingsWindow
 {
     readonly Window _window;
 
-    public SettingsWindow(FeatureRegistry registry, Bitmap? icon = null)
+    public SettingsWindow(
+        FeatureRegistry registry,
+        Bitmap? icon = null,
+        Action? openCLaunchImport = null,
+        Action? openScriptManager = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         _window = new Window(new WindowOptions
@@ -32,7 +36,7 @@ public sealed class SettingsWindow
             Icon = icon,
         })
         {
-            Content = new SettingsView(registry),
+            Content = new SettingsView(registry, openCLaunchImport, openScriptManager),
         };
     }
 

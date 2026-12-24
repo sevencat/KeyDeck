@@ -23,6 +23,11 @@ internal static unsafe class AutomationBuiltins
         RegisterEnvironmentFunctions(registry);
         RegisterDataFunctions(registry);
         WindowAutomation.Register(registry);
+        P1FileBuiltins.Register(registry);
+        P1RegistryBuiltins.Register(registry);
+        P1ProcessBuiltins.Register(registry);
+        ControlBuiltins.Register(registry);
+        P1InputBuiltins.Register(registry);
     }
 
     static void RegisterFileFunctions(BuiltinFunctionRegistry registry)
@@ -647,9 +652,9 @@ internal static unsafe class AutomationBuiltins
         return false;
     }
 
-    static bool HasWildcard(string path) => path.IndexOfAny(['*', '?']) >= 0;
+    internal static bool HasWildcard(string path) => path.IndexOfAny(['*', '?']) >= 0;
 
-    static string ResolveFilePattern(AutomationState state, string pattern)
+    internal static string ResolveFilePattern(AutomationState state, string pattern)
     {
         if (!HasWildcard(pattern))
             return state.ResolvePath(pattern);
@@ -673,7 +678,7 @@ internal static unsafe class AutomationBuiltins
         return Path.Combine(directory, name);
     }
 
-    static List<string> ExpandPaths(AutomationState state, string pattern, bool includeDirectories)
+    internal static List<string> ExpandPaths(AutomationState state, string pattern, bool includeDirectories)
     {
         var results = new List<string>();
         if (string.IsNullOrWhiteSpace(pattern))
@@ -722,7 +727,7 @@ internal static unsafe class AutomationBuiltins
         return results;
     }
 
-    static string GetAttributeString(string path)
+    internal static string GetAttributeString(string path)
     {
         try
         {
@@ -751,14 +756,14 @@ internal static unsafe class AutomationBuiltins
         }
     }
 
-    static string? GetOptionalStringArg(object?[] args, int index)
+    internal static string? GetOptionalStringArg(object?[] args, int index)
     {
         if (index >= args.Length || args[index] is null)
             return null;
         return AhkValueOps.ToStringValue(args[index]);
     }
 
-    static int GetOptionalIntArg(object?[] args, int index)
+    internal static int GetOptionalIntArg(object?[] args, int index)
     {
         if (index >= args.Length || args[index] is null)
             return 0;

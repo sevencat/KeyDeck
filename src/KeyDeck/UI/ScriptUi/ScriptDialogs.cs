@@ -30,12 +30,14 @@ public sealed class ScriptDialogs : IScriptDialogPresenter, IDisposable
 {
     readonly IDispatcher? _dispatcher;
     readonly Func<Window?> _ownerProvider;
+    readonly AwAUI.Graphics.Bitmap? _icon;
     readonly Dictionary<int, Window> _toolTips = new();
 
-    public ScriptDialogs(IDispatcher? dispatcher, Func<Window?> ownerProvider)
+    public ScriptDialogs(IDispatcher? dispatcher, Func<Window?> ownerProvider, AwAUI.Graphics.Bitmap? icon = null)
     {
         _dispatcher = dispatcher;
         _ownerProvider = ownerProvider ?? throw new ArgumentNullException(nameof(ownerProvider));
+        _icon = icon;
     }
 
     public Task<string> ShowMessageBoxAsync(ScriptMessageBoxRequest request, CancellationToken cancellationToken = default)
@@ -202,6 +204,7 @@ public sealed class ScriptDialogs : IScriptDialogPresenter, IDisposable
             CornerPreference = WindowCornerPreference.Round,
             Theme = WindowTheme.Dark,
             StartupLocation = WindowStartupLocation.Manual,
+            Icon = _icon,
         })
         {
             Content = new ScriptToolTipView(text),
@@ -386,7 +389,7 @@ public sealed class ScriptDialogs : IScriptDialogPresenter, IDisposable
         return Application.Current?.Platform.Files ?? PlatformServices.Detached.Files;
     }
 
-    static Window CreateDialogWindow(string title, Size size, Window? owner)
+    Window CreateDialogWindow(string title, Size size, Window? owner, AwAUI.Graphics.Bitmap? icon = null)
     {
         bool useOwner = owner is { IsClosed: false, IsVisible: true };
         return new Window(new WindowOptions
@@ -403,6 +406,7 @@ public sealed class ScriptDialogs : IScriptDialogPresenter, IDisposable
             CornerPreference = WindowCornerPreference.Round,
             Theme = WindowTheme.Dark,
             StartupLocation = useOwner ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+            Icon = icon ?? _icon,
         });
     }
 
