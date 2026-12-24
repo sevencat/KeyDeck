@@ -62,6 +62,9 @@ public sealed class ScriptRecord
 
     public string Source { get; set; } = string.Empty;
 
+    /// <summary>SHA-256 hex of the last discovered user script content, used to keep the id across file renames.</summary>
+    public string ContentHash { get; set; } = string.Empty;
+
     public bool Enabled { get; set; } = true;
 
     public bool IsBuiltin { get; set; }

@@ -15,12 +15,27 @@ public sealed class PanelTab
             Items.RemoveAll(item => item is null);
         foreach (ShortcutItem item in Items)
         {
-            item.Name = string.IsNullOrWhiteSpace(item.Name)
-                ? ShortcutItemFactory.NameFromPath(item.TargetPath ?? string.Empty, Directory.Exists(item.TargetPath))
-                : item.Name.Trim();
+            if (!Enum.IsDefined(item.Kind))
+                item.Kind = PanelItemKind.App;
+
             item.TargetPath = (item.TargetPath ?? string.Empty).Trim();
+            item.TargetId = string.IsNullOrWhiteSpace(item.TargetId) ? null : item.TargetId.Trim();
             if (string.IsNullOrWhiteSpace(item.Arguments)) item.Arguments = null;
             if (string.IsNullOrWhiteSpace(item.WorkingDirectory)) item.WorkingDirectory = null;
+
+            if (item.Kind == PanelItemKind.App)
+            {
+                item.TargetId = null;
+                item.Name = string.IsNullOrWhiteSpace(item.Name)
+                    ? ShortcutItemFactory.NameFromPath(item.TargetPath, Directory.Exists(item.TargetPath))
+                    : item.Name.Trim();
+            }
+            else
+            {
+                item.Name = (item.Name ?? string.Empty).Trim();
+                item.Arguments = null;
+                item.WorkingDirectory = null;
+            }
         }
     }
 }

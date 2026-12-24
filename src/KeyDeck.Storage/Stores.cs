@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using KeyDeck.Core.Features;
 using KeyDeck.Storage.Records;
 
 namespace KeyDeck.Storage;
@@ -40,7 +41,7 @@ public sealed class AppSettingsStore
 }
 
 /// <summary>Per-group feature switches (core / scripts / ai / ...).</summary>
-public sealed class FeatureGroupStore
+public sealed class FeatureGroupStore : IFeatureGroupState
 {
     readonly KeyDeckDatabase _database;
 

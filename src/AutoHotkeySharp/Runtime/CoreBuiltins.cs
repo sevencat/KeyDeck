@@ -10,6 +10,7 @@ internal static class CoreBuiltins
         var registry = new BuiltinFunctionRegistry();
         RegisterCoreFunctions(registry);
         AutomationBuiltins.Register(registry);
+        ScriptGuiBuiltins.Register(registry);
         return registry;
     }
 
@@ -30,7 +31,7 @@ internal static class CoreBuiltins
         registry.Register("Number", (_, args) => AhkValueOps.ToNumberValue(args[0]), 1, 1);
         registry.Register("String", (_, args) => AhkValueOps.ToStringValue(args[0]), 1, 1);
         registry.Register("IsNumber", (_, args) => AhkValueOps.IsNumeric(args[0]) ? 1L : 0L, 1, 1);
-        registry.Register("IsObject", (_, args) => args[0] is AhkArray or AhkMap or AhkObject or AhkFunction ? 1L : 0L, 1, 1);
+        registry.Register("IsObject", (_, args) => args[0] is AhkArray or AhkMap or AhkObject or AhkFunction or IAhkDynamicObject ? 1L : 0L, 1, 1);
         registry.Register("Type", (_, args) => AhkValueOps.TypeName(args[0]), 1, 1);
 
         registry.Register("Abs", (_, args) => Abs(args[0]), 1, 1);

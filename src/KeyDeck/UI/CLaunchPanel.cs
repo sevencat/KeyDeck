@@ -1,8 +1,11 @@
 using AwAUI;
+using AwAUI.Controls;
 using AwAUI.Platform;
+using AwAUI.Threading;
 using AwAUI.UI;
 using KeyDeck.Core.Apps;
 using KeyDeck.Core.Configuration;
+using KeyDeck.Core.Search;
 
 namespace KeyDeck.UI;
 
@@ -14,12 +17,31 @@ internal sealed class CLaunchPanel : Component
         Tab,
         Grid,
         Cell,
+        TargetCell,
+        Selector,
     }
 
+    enum SelectorEntryKind
+    {
+        BrowseFile,
+        BrowseFolder,
+        Target,
+    }
+
+    sealed record SelectorEntry(
+        SelectorEntryKind Kind,
+        string Title,
+        string Subtitle,
+        string Badge,
+        string Glyph,
+        PanelTarget? Target);
+
     readonly AppIconCache _icons;
+    readonly IPanelTargetCatalog _targetCatalog;
+    readonly IPanelItemDispatcher _dispatcher;
+    readonly IDispatcher? _uiDispatcher;
     readonly Action<AppConfig> _requestSave;
     readonly Action<string> _showError;
-    readonly Action _onLaunched;
     readonly Action _focusSearch;
 
     AppConfig _config;
@@ -36,23 +58,34 @@ internal sealed class CLaunchPanel : Component
     readonly State<string?> _editError = new((string?)null);
     readonly State<int> _editorToken = new(0);
     readonly Ref<Element> _editFirstFieldRef = new();
+    readonly State<string> _selectorQuery = new(string.Empty);
+    readonly State<int> _selectorIndex = new(0);
+    readonly State<string?> _selectorError = new((string?)null);
+    readonly Ref<Element> _selectorSearchRef = new();
+    int _selectorReplaceIndex = -1;
 
     public CLaunchPanel(
         AppConfig config,
         AppIconCache icons,
+        IPanelTargetCatalog targetCatalog,
+        IPanelItemDispatcher dispatcher,
         Action<AppConfig> requestSave,
         Action<string> showError,
-        Action onLaunched,
-        Action focusSearch)
+        Action focusSearch,
+        IDispatcher? uiDispatcher = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _icons = icons ?? throw new ArgumentNullException(nameof(icons));
+        _targetCatalog = targetCatalog ?? throw new ArgumentNullException(nameof(targetCatalog));
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _uiDispatcher = uiDispatcher;
         _requestSave = requestSave ?? throw new ArgumentNullException(nameof(requestSave));
         _showError = showError ?? throw new ArgumentNullException(nameof(showError));
-        _onLaunched = onLaunched ?? throw new ArgumentNullException(nameof(onLaunched));
         _focusSearch = focusSearch ?? throw new ArgumentNullException(nameof(focusSearch));
         _activeTab = new State<int>(_config.Panel.ActiveIndex);
     }
+
+    public void RefreshTargets() => _revision.Value++;
 
     public void ApplyConfig(AppConfig config)
     {
@@ -62,13 +95,45 @@ internal sealed class CLaunchPanel : Component
         _editorKind.Value = EditorKind.None;
         _editTabIndex.Value = -1;
         _editCellIndex.Value = -1;
+        ResetSelectorState();
         _activeTab.Value = config.Panel.ActiveIndex;
         _revision.Value++;
     }
 
     public bool HandleKey(KeyEvent e, bool queryEmpty)
     {
-        if (_editorKind.Peek() != EditorKind.None)
+        EditorKind currentKind = _editorKind.Peek();
+        if (currentKind == EditorKind.Selector)
+        {
+            switch (e.Key)
+            {
+                case "Escape":
+                    e.PreventDefault();
+                    CloseSelector();
+                    return true;
+                case "Enter":
+                    e.PreventDefault();
+                    CommitSelector();
+                    return true;
+                case "ArrowUp":
+                    e.PreventDefault();
+                    MoveSelector(-1);
+                    return true;
+                case "ArrowDown":
+                    e.PreventDefault();
+                    MoveSelector(1);
+                    return true;
+                case "Tab":
+                case "PageUp":
+                case "PageDown":
+                    e.PreventDefault();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        if (currentKind != EditorKind.None)
         {
             switch (e.Key)
             {
@@ -137,7 +202,10 @@ internal sealed class CLaunchPanel : Component
         int token = _editorToken.Value;
         UseEffect(() =>
         {
-            if (_editorKind.Peek() != EditorKind.None)
+            EditorKind current = _editorKind.Peek();
+            if (current == EditorKind.Selector)
+                _selectorSearchRef.Current?.Focus(new FocusOptions { SelectText = true });
+            else if (current != EditorKind.None)
                 _editFirstFieldRef.Current?.Focus(new FocusOptions { SelectText = true });
             return null;
         }, token);
@@ -181,6 +249,8 @@ internal sealed class CLaunchPanel : Component
             EditorKind.Tab => BuildTabEditor(),
             EditorKind.Grid => BuildGridEditor(),
             EditorKind.Cell => BuildCellEditor(),
+            EditorKind.TargetCell => BuildTargetCellEditor(),
+            EditorKind.Selector => BuildSelector(),
             _ => BuildGrid(active),
         };
 
@@ -215,6 +285,7 @@ internal sealed class CLaunchPanel : Component
                 grid.Children.Add(new Div
                 {
                     Class = "claunch-cell is-empty",
+                    OnClick = _ => OpenSelector(),
                     OnPointerDown = e =>
                     {
                         if ((e.Button & PointerButtons.Right) != 0)
@@ -232,25 +303,63 @@ internal sealed class CLaunchPanel : Component
             int itemIndex = i;
             ShortcutItem captured = item;
             var cellChildren = new NodeList();
-            ImageSource? icon = _icons.GetByPath(captured.TargetPath);
-            if (icon is not null)
+            bool isApp = captured.Kind == PanelItemKind.App;
+            PanelTarget? target = null;
+            string? unavailableReason = null;
+            bool available = true;
+            if (!isApp)
+                available = _targetCatalog.TryResolve(captured, out target, out unavailableReason);
+
+            string displayName = ResolveDisplayName(captured, target);
+            if (isApp)
             {
-                cellChildren.Add(new Image { Source = icon, Width = iconSize, Height = iconSize, Alt = captured.Name });
+                ImageSource? icon = _icons.GetByPath(captured.TargetPath);
+                if (icon is not null)
+                {
+                    cellChildren.Add(new Image { Source = icon, Width = iconSize, Height = iconSize, Alt = displayName });
+                }
+                else
+                {
+                    cellChildren.Add(new Div
+                    {
+                        Class = "claunch-icon-fallback",
+                        Style = $"background-color: {IconFallback.ColorFor(displayName)};",
+                        Children = [new Text(IconFallback.InitialOf(displayName)) { Class = "claunch-initial" }],
+                    });
+                }
             }
             else
             {
+                string glyph = target is { Glyph.Length: > 0 } ? target.Glyph! : IconFallback.InitialOf(displayName);
                 cellChildren.Add(new Div
                 {
                     Class = "claunch-icon-fallback",
-                    Style = $"background-color: {IconFallback.ColorFor(captured.Name)};",
-                    Children = [new Text(IconFallback.InitialOf(captured.Name)) { Class = "claunch-initial" }],
+                    Style = $"background-color: {IconFallback.ColorFor(displayName)};",
+                    Children = [new Text(glyph) { Class = "claunch-initial" }],
+                });
+                cellChildren.Add(new Div
+                {
+                    Class = captured.Kind == PanelItemKind.Script
+                        ? "claunch-cell-badge is-script"
+                        : "claunch-cell-badge",
+                    Children =
+                    [
+                        new Text(captured.Kind == PanelItemKind.Script ? "脚本" : "功能")
+                        {
+                            Class = "claunch-cell-badge-text",
+                        },
+                    ],
                 });
             }
-            cellChildren.Add(new Text(captured.Name) { Class = "claunch-cell-title" });
+            cellChildren.Add(new Text(displayName) { Class = "claunch-cell-title" });
+
+            string cellClass = "claunch-cell is-filled";
+            if (!available)
+                cellClass += " is-unavailable";
 
             grid.Children.Add(new Div
             {
-                Class = "claunch-cell is-filled",
+                Class = cellClass,
                 OnClick = _ => LaunchItem(captured),
                 OnPointerDown = e =>
                 {
@@ -382,6 +491,173 @@ internal sealed class CLaunchPanel : Component
         return BuildEditor(isNew ? "添加格子" : "编辑格子", fields, actions, _editError.Value);
     }
 
+    Node BuildTargetCellEditor()
+    {
+        int index = _editCellIndex.Value;
+        PanelTab? tab = _config.Panel.ActiveTab;
+        ShortcutItem? item = tab is not null && index >= 0 && index < tab.Items.Count ? tab.Items[index] : null;
+        bool isScript = item?.Kind == PanelItemKind.Script;
+        string typeName = isScript ? "脚本" : "功能";
+        string resolvedName;
+        if (item is null)
+        {
+            resolvedName = "无效的格子";
+        }
+        else if (_targetCatalog.TryResolve(item, out PanelTarget? target, out string? reason) && target is not null)
+        {
+            resolvedName = target.Name;
+        }
+        else
+        {
+            resolvedName = $"不可用（{reason ?? "目标不存在"}）";
+        }
+
+        var fields = new NodeList
+        {
+            new Div
+            {
+                Class = "panel-field",
+                Children =
+                [
+                    new Text("类型") { Class = "panel-field-label" },
+                    new Text(typeName) { Class = "panel-field-value" },
+                ],
+            },
+            new Div
+            {
+                Class = "panel-field",
+                Children =
+                [
+                    new Text("当前目标") { Class = "panel-field-label" },
+                    new Text(resolvedName) { Class = "panel-field-value" },
+                ],
+            },
+            BuildField("显示名称（可选，留空使用目标名称）", new Input
+            {
+                Id = "keydeck-panel-name",
+                Class = "panel-input",
+                Placeholder = "留空则使用目标名称",
+                Value = _editName.Value,
+                Ref = _editFirstFieldRef,
+                OnInput = e =>
+                {
+                    _editName.Value = e.Value ?? string.Empty;
+                    _editError.Value = null;
+                },
+            }),
+        };
+
+        var actions = new NodeList
+        {
+            PanelButton("保存", "is-primary", SaveTargetCellEditor),
+            PanelButton("更换…", string.Empty, () => OpenSelectorForReplace(_editCellIndex.Peek())),
+            PanelButton("删除格子", "is-danger", DeleteCellEditor),
+            PanelButton("取消", string.Empty, CancelEditor),
+        };
+
+        return BuildEditor($"编辑{typeName}格子", fields, actions, _editError.Value);
+    }
+
+    Node BuildSelector()
+    {
+        _ = _selectorQuery.Value;
+        _ = _selectorIndex.Value;
+        string? error = _selectorError.Value;
+        string tabName = _config.Panel.ActiveTab?.Name ?? "当前分组";
+        bool replacing = _selectorReplaceIndex >= 0;
+        List<SelectorEntry> entries = BuildSelectorEntries();
+        int selected = entries.Count == 0 ? -1 : Math.Clamp(_selectorIndex.Value, 0, entries.Count - 1);
+
+        var list = new Div { Class = "panel-selector-list-inner" };
+        if (entries.Count == 0)
+        {
+            list.Children.Add(new Div
+            {
+                Class = "panel-selector-empty",
+                Children = [new Text("没有匹配的功能或脚本") { Class = "panel-selector-empty-text" }],
+            });
+        }
+        else
+        {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                int entryIndex = i;
+                SelectorEntry entry = entries[i];
+                var rowChildren = new NodeList
+                {
+                    new Div
+                    {
+                        Class = "panel-selector-glyph",
+                        Style = $"background-color: {IconFallback.ColorFor(entry.Title)};",
+                        Children = [new Text(entry.Glyph) { Class = "panel-selector-glyph-text" }],
+                    },
+                    new Div
+                    {
+                        Class = "panel-selector-text",
+                        Children =
+                        [
+                            new Text(entry.Title) { Class = "panel-selector-title" },
+                            new Text(entry.Subtitle) { Class = "panel-selector-subtitle" },
+                        ],
+                    },
+                };
+                if (!string.IsNullOrEmpty(entry.Badge))
+                {
+                    string badgeClass = entry.Badge == "脚本"
+                        ? "panel-selector-badge is-script"
+                        : "panel-selector-badge";
+                    rowChildren.Add(new Div
+                    {
+                        Class = badgeClass,
+                        Children = [new Text(entry.Badge) { Class = "panel-selector-badge-text" }],
+                    });
+                }
+
+                list.Children.Add(new Div
+                {
+                    Class = i == selected ? "panel-selector-row is-selected" : "panel-selector-row",
+                    OnClick = _ =>
+                    {
+                        _selectorIndex.Value = entryIndex;
+                        ActivateSelectorEntry(entry);
+                    },
+                    Children = rowChildren,
+                });
+            }
+        }
+
+        var children = new NodeList
+        {
+            new Text(replacing ? $"更换「{tabName}」中的格子" : $"添加到「{tabName}」") { Class = "panel-editor-title" },
+            new Input
+            {
+                Id = "keydeck-panel-selector",
+                Class = "panel-input",
+                Placeholder = "搜索功能、脚本…",
+                Value = _selectorQuery.Value,
+                Ref = _selectorSearchRef,
+                OnInput = e =>
+                {
+                    _selectorQuery.Value = e.Value ?? string.Empty;
+                    _selectorIndex.Value = 0;
+                    _selectorError.Value = null;
+                },
+            },
+        };
+        if (!string.IsNullOrEmpty(error))
+            children.Add(new Text(error) { Class = "panel-editor-error" });
+        children.Add(new ScrollViewer
+        {
+            Class = "panel-selector-list",
+            VerticalScroll = true,
+            HorizontalScroll = false,
+            Content = list,
+        });
+        children.Add(new Text("↑↓ 选择 · Enter 添加 · Esc 取消") { Class = "panel-selector-mode" });
+
+        return new Div { Class = "panel-editor panel-selector", Children = children };
+    }
+
     static Div BuildField(string label, Input input) => new()
     {
         Class = "panel-field",
@@ -502,15 +778,7 @@ internal sealed class CLaunchPanel : Component
 
     void LaunchItem(ShortcutItem item)
     {
-        try
-        {
-            AppLauncher.Launch(item.ToAppEntry());
-            _onLaunched();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _showError($"启动失败：{item.Name} — {ex.Message}");
-        }
+        _dispatcher.Launch(item);
     }
 
     void CommitEditor()
@@ -525,6 +793,12 @@ internal sealed class CLaunchPanel : Component
                 break;
             case EditorKind.Cell:
                 SaveCellEditor();
+                break;
+            case EditorKind.TargetCell:
+                SaveTargetCellEditor();
+                break;
+            case EditorKind.Selector:
+                CommitSelector();
                 break;
         }
     }
@@ -663,6 +937,35 @@ internal sealed class CLaunchPanel : Component
         CloseEditor();
     }
 
+    void SaveTargetCellEditor()
+    {
+        PanelTab? tab = _config.Panel.ActiveTab;
+        int index = _editCellIndex.Peek();
+        if (tab is null || index < 0 || index >= tab.Items.Count)
+        {
+            _editError.Value = "无法更新该格子";
+            return;
+        }
+
+        ShortcutItem existing = tab.Items[index];
+        var updated = new ShortcutItem
+        {
+            Kind = existing.Kind,
+            TargetId = existing.TargetId,
+            TargetPath = existing.TargetPath,
+            Arguments = existing.Arguments,
+            WorkingDirectory = existing.WorkingDirectory,
+            Name = _editName.Peek().Trim(),
+        };
+        if (!_config.Panel.ReplaceItem(index, updated))
+        {
+            _editError.Value = "无法更新该格子";
+            return;
+        }
+        CommitChange();
+        CloseEditor();
+    }
+
     void CancelEditor()
     {
         CloseEditor();
@@ -674,6 +977,7 @@ internal sealed class CLaunchPanel : Component
         _editorKind.Value = EditorKind.None;
         _editTabIndex.Value = -1;
         _editCellIndex.Value = -1;
+        ResetSelectorState();
         _focusSearch();
     }
 
@@ -698,6 +1002,7 @@ internal sealed class CLaunchPanel : Component
             _editorKind.Value = EditorKind.None;
             _editTabIndex.Value = -1;
             _editCellIndex.Value = -1;
+            ResetSelectorState();
             _focusSearch();
         }
         if (changed || editing)
@@ -746,6 +1051,11 @@ internal sealed class CLaunchPanel : Component
             return;
         }
         ShortcutItem item = tab.Items[index];
+        if (item.Kind != PanelItemKind.App)
+        {
+            OpenTargetCellEditor(index, item);
+            return;
+        }
         _editCellIndex.Value = index;
         _editName.Value = item.Name;
         _editPath.Value = item.TargetPath;
@@ -768,6 +1078,303 @@ internal sealed class CLaunchPanel : Component
         _editError.Value = null;
         _editorKind.Value = EditorKind.Cell;
         _editorToken.Value++;
+    }
+
+    void OpenTargetCellEditor(int index, ShortcutItem item)
+    {
+        _editCellIndex.Value = index;
+        _editName.Value = item.Name ?? string.Empty;
+        _editError.Value = null;
+        _editorKind.Value = EditorKind.TargetCell;
+        _editorToken.Value++;
+    }
+
+    void OpenSelector()
+    {
+        PanelTab? tab = _config.Panel.ActiveTab;
+        if (tab is null) return;
+        if (tab.Items.Count >= _config.Panel.Capacity)
+        {
+            _showError($"当前分组已满（最多 {_config.Panel.Capacity} 格）");
+            return;
+        }
+        OpenSelectorCore(-1);
+    }
+
+    void OpenSelectorForReplace(int index)
+    {
+        PanelTab? tab = _config.Panel.ActiveTab;
+        if (tab is null || index < 0 || index >= tab.Items.Count) return;
+        OpenSelectorCore(index);
+    }
+
+    void OpenSelectorCore(int replaceIndex)
+    {
+        _selectorReplaceIndex = replaceIndex;
+        _selectorQuery.Value = string.Empty;
+        _selectorIndex.Value = 0;
+        _selectorError.Value = null;
+        _editError.Value = null;
+        _editorKind.Value = EditorKind.Selector;
+        _editorToken.Value++;
+    }
+
+    void CloseSelector()
+    {
+        _editorKind.Value = EditorKind.None;
+        _editTabIndex.Value = -1;
+        _editCellIndex.Value = -1;
+        ResetSelectorState();
+        _focusSearch();
+    }
+
+    void ResetSelectorState()
+    {
+        _selectorReplaceIndex = -1;
+        _selectorQuery.Value = string.Empty;
+        _selectorIndex.Value = 0;
+        _selectorError.Value = null;
+    }
+
+    List<SelectorEntry> BuildSelectorEntries()
+    {
+        string query = _selectorQuery.Peek().Trim();
+        var entries = new List<SelectorEntry>();
+
+        if (MatchesSelectorQuery(query, "浏览文件…", "选择 exe / lnk / bat / cmd 或其他文件", "浏览 文件 file browse"))
+        {
+            entries.Add(new SelectorEntry(
+                SelectorEntryKind.BrowseFile,
+                "浏览文件…",
+                "选择 exe / lnk / bat / cmd 或其他文件",
+                string.Empty,
+                "文",
+                null));
+        }
+        if (MatchesSelectorQuery(query, "浏览文件夹…", "选择文件夹", "浏览 文件夹 folder browse"))
+        {
+            entries.Add(new SelectorEntry(
+                SelectorEntryKind.BrowseFolder,
+                "浏览文件夹…",
+                "选择文件夹",
+                string.Empty,
+                "夹",
+                null));
+        }
+
+        IReadOnlyList<PanelTarget> targets = PanelTargetFilter.Filter(_targetCatalog.ListTargets(), query);
+        foreach (PanelTarget target in targets)
+        {
+            string badge = target.Kind == PanelItemKind.Script ? "脚本" : "功能";
+            string glyph = !string.IsNullOrWhiteSpace(target.Glyph)
+                ? target.Glyph!
+                : IconFallback.InitialOf(target.Name);
+            entries.Add(new SelectorEntry(
+                SelectorEntryKind.Target,
+                target.Name,
+                FormatTargetSubtitle(target),
+                badge,
+                glyph,
+                target));
+        }
+
+        return entries;
+    }
+
+    static string FormatTargetSubtitle(PanelTarget target)
+    {
+        if (!string.IsNullOrWhiteSpace(target.GroupName) && !string.IsNullOrWhiteSpace(target.Description))
+            return $"{target.GroupName} · {target.Description}";
+        if (!string.IsNullOrWhiteSpace(target.Description))
+            return target.Description!;
+        return target.GroupName ?? string.Empty;
+    }
+
+    static bool MatchesSelectorQuery(string query, params string?[] candidates)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        var matcher = new StringMatcher();
+        foreach (string? candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate) && matcher.FuzzyMatch(query, candidate).Success)
+                return true;
+        }
+        return false;
+    }
+
+    void MoveSelector(int delta)
+    {
+        List<SelectorEntry> entries = BuildSelectorEntries();
+        if (entries.Count == 0) return;
+        int current = Math.Clamp(_selectorIndex.Peek(), 0, entries.Count - 1);
+        int next = Math.Clamp(current + delta, 0, entries.Count - 1);
+        if (next != current)
+            _selectorIndex.Value = next;
+    }
+
+    void CommitSelector()
+    {
+        List<SelectorEntry> entries = BuildSelectorEntries();
+        if (entries.Count == 0) return;
+        int index = Math.Clamp(_selectorIndex.Peek(), 0, entries.Count - 1);
+        ActivateSelectorEntry(entries[index]);
+    }
+
+    void ActivateSelectorEntry(SelectorEntry entry)
+    {
+        switch (entry.Kind)
+        {
+            case SelectorEntryKind.BrowseFile:
+                _ = BrowseFileAsync();
+                break;
+            case SelectorEntryKind.BrowseFolder:
+                _ = BrowseFolderAsync();
+                break;
+            case SelectorEntryKind.Target:
+                if (entry.Target is not null)
+                    AddTargetToPanel(entry.Target);
+                break;
+        }
+    }
+
+    void AddTargetToPanel(PanelTarget target)
+    {
+        var item = new ShortcutItem
+        {
+            Kind = target.Kind,
+            TargetId = target.Id,
+            Name = string.Empty,
+        };
+        if (!TryStorePanelItem(item, out string? error))
+        {
+            _selectorError.Value = error;
+            return;
+        }
+        CommitChange();
+        CloseSelector();
+    }
+
+    void AddPathToPanel(string path)
+    {
+        if (!ShortcutItemFactory.TryCreateFromPath(path, out ShortcutItem? item) || item is null)
+        {
+            _selectorError.Value = "无法解析所选路径";
+            return;
+        }
+        if (!TryStorePanelItem(item, out string? error))
+        {
+            _selectorError.Value = error;
+            return;
+        }
+        CommitChange();
+        CloseSelector();
+    }
+
+    bool TryStorePanelItem(ShortcutItem item, out string? error)
+    {
+        error = null;
+        if (_selectorReplaceIndex >= 0)
+        {
+            if (_config.Panel.ReplaceItem(_selectorReplaceIndex, item))
+                return true;
+            error = "无法更新该格子";
+            return false;
+        }
+        if (_config.Panel.TryAddItem(item))
+            return true;
+        error = $"当前分组已满（最多 {_config.Panel.Capacity} 格）";
+        return false;
+    }
+
+    async Task BrowseFileAsync()
+    {
+        try
+        {
+            StorageProvider files = GetStorageProvider();
+            if (!files.IsSupported)
+            {
+                RunOnUi(() => _selectorError.Value = "当前环境不支持文件选择");
+                return;
+            }
+
+            var options = new FilePickerOptions
+            {
+                Title = "选择文件",
+                AllowMultiple = false,
+            };
+            options.FileTypes.Add(CreateFileType("常用程序", ["*.exe", "*.lnk", "*.bat", "*.cmd"]));
+            options.FileTypes.Add(CreateFileType("所有文件", ["*"]));
+            PickerResult<IReadOnlyList<StorageFile>> picked = await files.PickFilesAsync(options).ConfigureAwait(false);
+            RunOnUi(() =>
+            {
+                if (_editorKind.Peek() != EditorKind.Selector) return;
+                if (picked.IsOk && picked.Value is { Count: > 0 } list && !string.IsNullOrWhiteSpace(list[0].Path))
+                    AddPathToPanel(list[0].Path);
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            RunOnUi(() => _selectorError.Value = $"选择文件失败：{ex.Message}");
+        }
+    }
+
+    async Task BrowseFolderAsync()
+    {
+        try
+        {
+            StorageProvider files = GetStorageProvider();
+            if (!files.IsSupported)
+            {
+                RunOnUi(() => _selectorError.Value = "当前环境不支持文件夹选择");
+                return;
+            }
+
+            PickerResult<StorageFolder> picked = await files.PickFolderAsync(new FilePickerOptions
+            {
+                Title = "选择文件夹",
+                AllowMultiple = false,
+            }).ConfigureAwait(false);
+            RunOnUi(() =>
+            {
+                if (_editorKind.Peek() != EditorKind.Selector) return;
+                if (picked.IsOk && picked.Value is { Path: { Length: > 0 } path })
+                    AddPathToPanel(path);
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            RunOnUi(() => _selectorError.Value = $"选择文件夹失败：{ex.Message}");
+        }
+    }
+
+    static StorageProvider GetStorageProvider() =>
+        Application.Current?.Platform.Files ?? PlatformServices.Detached.Files;
+
+    static FilePickerFileType CreateFileType(string name, IEnumerable<string> patterns)
+    {
+        var fileType = new FilePickerFileType(name);
+        foreach (string pattern in patterns)
+            fileType.Patterns.Add(pattern);
+        return fileType;
+    }
+
+    void RunOnUi(Action action)
+    {
+        if (_uiDispatcher is { } dispatcher && !dispatcher.CheckAccess())
+            dispatcher.Post(action);
+        else
+            action();
+    }
+
+    static string ResolveDisplayName(ShortcutItem item, PanelTarget? target)
+    {
+        if (!string.IsNullOrWhiteSpace(item.Name))
+            return item.Name.Trim();
+        if (target is not null && !string.IsNullOrWhiteSpace(target.Name))
+            return target.Name;
+        if (!string.IsNullOrWhiteSpace(item.TargetId))
+            return item.TargetId!;
+        return "不可用";
     }
 
     void OpenGridEditor()

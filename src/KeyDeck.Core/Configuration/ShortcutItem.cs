@@ -4,13 +4,21 @@ namespace KeyDeck.Core.Configuration;
 
 public sealed class ShortcutItem
 {
+    public PanelItemKind Kind { get; set; } = PanelItemKind.App;
+
     public string Name { get; set; } = string.Empty;
 
     public string TargetPath { get; set; } = string.Empty;
 
+    /// <summary>Stable feature/script id for <see cref="PanelItemKind.Feature"/> or <see cref="PanelItemKind.Script"/>.</summary>
+    public string? TargetId { get; set; }
+
     public string? Arguments { get; set; }
 
     public string? WorkingDirectory { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsReference => Kind != PanelItemKind.App;
 
     public AppEntry ToAppEntry() => new()
     {

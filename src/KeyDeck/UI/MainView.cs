@@ -1,16 +1,18 @@
 using AwAUI.Platform;
+using AwAUI.Threading;
 using AwAUI.UI;
 using KeyDeck.Core.Apps;
 using KeyDeck.Core.Configuration;
+using KeyDeck.Core.Features;
 using KeyDeck.Core.Search;
+using KeyDeck.Panels;
+using KeyDeck.Scripts;
 
 namespace KeyDeck.UI;
 
 public sealed class MainView : Component
 {
     const int VisibleRows = 8;
-
-    sealed record ResultItem(AppEntry Entry, string Title, string Subtitle);
 
     readonly State<LayoutMode> _layoutMode;
     readonly State<double> _splitRatio;
@@ -22,20 +24,49 @@ public sealed class MainView : Component
     readonly State<bool> _scanComplete = new(false);
     readonly State<bool> _pinned = new(false);
     readonly State<int> _inputReset = new(0);
+    readonly State<int> _resultsVersion = new(0);
     readonly Ref<Element> _searchRef = new();
     readonly AppIconCache _icons = new();
+    readonly FeatureRegistry _features;
+    readonly IDispatcher? _dispatcher;
     readonly CLaunchPanel _claunch;
 
-    IReadOnlyList<ResultItem> _results = [];
+    IReadOnlyList<SearchResultItem> _results = [];
     int _topRow;
     char? _suppressInputChar;
 
-    public MainView(AppConfig config)
+    public MainView(AppConfig config, FeatureRegistry? features = null, IDispatcher? dispatcher = null, ScriptCatalog? scripts = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         _layoutMode = new State<LayoutMode>(config.Layout.Mode);
         _splitRatio = new State<double>(config.Layout.ClampedSplitRatio);
-        _claunch = new CLaunchPanel(config, _icons, RequestPanelSave, ShowError, OnPanelLaunched, FocusSearch);
+        _features = features ?? KeyDeckFeatures.CreateRegistry();
+        _dispatcher = dispatcher;
+        var targetCatalog = new PanelTargetCatalog(_features, scripts);
+        var panelDispatcher = new PanelItemDispatcher(
+            targetCatalog,
+            _features,
+            scripts,
+            OnPanelLaunched,
+            ShowError,
+            _dispatcher);
+        _claunch = new CLaunchPanel(
+            config,
+            _icons,
+            targetCatalog,
+            panelDispatcher,
+            RequestPanelSave,
+            ShowError,
+            FocusSearch,
+            _dispatcher);
+        _features.GroupEnabledChanged += (_, _) => OnFeaturesChanged();
+        _features.FeaturesChanged += OnFeaturesChanged;
+    }
+
+    void OnFeaturesChanged()
+    {
+        RefreshResults();
+        _claunch.RefreshTargets();
     }
 
     public Action? HideRequested { get; set; }
@@ -62,6 +93,17 @@ public sealed class MainView : Component
         _selectedIndex.Value = 0;
         _apps.Value = apps;
         _scanComplete.Value = true;
+        _resultsVersion.Value++;
+    }
+
+    public void RefreshResults()
+    {
+        _results = ComputeResults(_query.Value, _apps.Value);
+        _topRow = 0;
+        int selected = _results.Count == 0 ? 0 : Math.Clamp(_selectedIndex.Value, 0, _results.Count - 1);
+        if (_selectedIndex.Value != selected)
+            _selectedIndex.Value = selected;
+        _resultsVersion.Value++;
     }
 
     public void FocusSearch() =>
@@ -89,6 +131,7 @@ public sealed class MainView : Component
     protected override Node Build()
     {
         _ = _inputReset.Value;
+        _ = _resultsVersion.Value;
 
         bool leftRight = _layoutMode.Value == LayoutMode.LeftRight;
         double ratio = _splitRatio.Value;
@@ -200,8 +243,8 @@ public sealed class MainView : Component
             }
             else
             {
-                title = "没有匹配的应用";
-                hint = "支持名称与首字母缩写匹配（如 vsc）";
+                title = "没有匹配的结果";
+                hint = "支持应用、内置功能与脚本（如 设置 / vsc）";
             }
 
             results.Children =
@@ -225,19 +268,22 @@ public sealed class MainView : Component
         for (int i = 0; i < count; i++)
         {
             int index = top + i;
-            ResultItem item = _results[index];
+            SearchResultItem item = _results[index];
             bool isSelected = index == selected;
 
             var iconSlot = new Div { Class = "result-icon" };
-            if (_icons.Get(item.Entry) is { } icon)
+            if (item.App is not null && _icons.Get(item.App) is { } icon)
             {
                 iconSlot.Children = [new Image { Source = icon, Width = 28, Height = 28, Alt = item.Title }];
             }
             else
             {
+                string glyph = item.Feature is { Icon: { Length: > 0 } featureIcon }
+                    ? featureIcon
+                    : IconFallback.InitialOf(item.Title);
                 iconSlot.Class = "result-icon result-icon-fallback";
                 iconSlot.Style = $"background-color: {IconFallback.ColorFor(item.Title)};";
-                iconSlot.Children = [new Text(IconFallback.InitialOf(item.Title)) { Class = "result-initial" }];
+                iconSlot.Children = [new Text(glyph) { Class = "result-initial" }];
             }
 
             results.Children.Add(new Div
@@ -255,6 +301,11 @@ public sealed class MainView : Component
                             new Text(item.Title) { Class = "result-title" },
                             new Text(item.Subtitle) { Class = "result-subtitle" },
                         ],
+                    },
+                    new Div
+                    {
+                        Class = $"result-badge kind-{SearchResultKinds.CssClassOf(item.Kind)}",
+                        Children = [new Text(item.Badge) { Class = "result-badge-text" }],
                     },
                 ],
             });
@@ -370,50 +421,84 @@ public sealed class MainView : Component
     {
         if ((uint)index >= (uint)_results.Count) return;
 
-        ResultItem item = _results[index];
+        SearchResultItem item = _results[index];
+        if (item.Kind == SearchResultKind.App && item.App is { } app)
+        {
+            try
+            {
+                AppLauncher.Launch(app, runAsAdministrator);
+                _errorMessage.Value = null;
+                HideRequested?.Invoke();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _errorMessage.Value = $"启动失败：{item.Title} — {ex.Message}";
+            }
+            return;
+        }
+
+        if (item.Kind is SearchResultKind.Feature or SearchResultKind.Ai)
+        {
+            string? featureId = item.ItemId;
+            if (string.IsNullOrEmpty(featureId)) return;
+            Task<bool> activation;
+            try
+            {
+                activation = _features.ActivateAsync(featureId);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _errorMessage.Value = $"打开失败：{item.Title} — {ex.Message}";
+                return;
+            }
+            _ = ObserveActivationAsync(activation, item.Title);
+            return;
+        }
+
+        _errorMessage.Value = $"暂不支持打开：{item.Title}";
+    }
+
+    async Task ObserveActivationAsync(Task<bool> activation, string title)
+    {
         try
         {
-            AppLauncher.Launch(item.Entry, runAsAdministrator);
-            _errorMessage.Value = null;
-            HideRequested?.Invoke();
+            bool activated = await activation.ConfigureAwait(false);
+            RunOnUi(() =>
+            {
+                if (!activated)
+                {
+                    _errorMessage.Value = $"无法打开：{title}（相关功能分组已关闭）";
+                    return;
+                }
+                _errorMessage.Value = null;
+                HideRequested?.Invoke();
+            });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _errorMessage.Value = $"启动失败：{item.Title} — {ex.Message}";
+            RunOnUi(() => _errorMessage.Value = $"打开失败：{title} — {ex.Message}");
         }
     }
 
-    IReadOnlyList<ResultItem> ComputeResults(string query, IReadOnlyList<AppEntry> apps)
+    void RunOnUi(Action action)
     {
-        if (apps.Count == 0) return [];
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+            dispatcher.Post(action);
+        else
+            action();
+    }
 
+    IReadOnlyList<SearchResultItem> ComputeResults(string query, IReadOnlyList<AppEntry> apps)
+    {
         if (string.IsNullOrWhiteSpace(query))
         {
-            var all = new ResultItem[apps.Count];
+            if (apps.Count == 0) return [];
+            var all = new SearchResultItem[apps.Count];
             for (int i = 0; i < apps.Count; i++)
-            {
-                AppEntry entry = apps[i];
-                all[i] = new ResultItem(entry, entry.Name, SubtitleOf(entry));
-            }
+                all[i] = SearchResultItem.ForApp(apps[i]);
             return all;
         }
 
-        IReadOnlyList<AppSearchHit> hits = AppSearch.Search(apps, query);
-        if (hits.Count == 0) return [];
-
-        var items = new ResultItem[hits.Count];
-        for (int i = 0; i < hits.Count; i++)
-        {
-            AppEntry entry = hits[i].Entry;
-            items[i] = new ResultItem(entry, entry.Name, SubtitleOf(entry));
-        }
-        return items;
-    }
-
-    static string SubtitleOf(AppEntry entry)
-    {
-        string path = !string.IsNullOrEmpty(entry.TargetPath) ? entry.TargetPath! : entry.SourcePath;
-        string directory = Path.GetDirectoryName(path) ?? string.Empty;
-        return directory;
+        return UnifiedSearch.Search(apps, _features.GetEnabledSearchFeatures(), query, _features.GetGroupName);
     }
 }

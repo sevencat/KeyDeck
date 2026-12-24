@@ -6,8 +6,12 @@ using AwAUI.Threading;
 using AwAUI.UI;
 using KeyDeck.Core.Apps;
 using KeyDeck.Core.Configuration;
+using KeyDeck.Core.Features;
+using KeyDeck.Scripts;
 using KeyDeck.Storage;
 using KeyDeck.UI;
+using KeyDeck.UI.ScriptUi;
+using KeyDeck.UI.Settings;
 
 namespace KeyDeck;
 
@@ -24,6 +28,11 @@ public sealed class KeyDeckApp : Application
     AppConfig _config = new();
     Window? _window;
     MainView? _view;
+    FeatureRegistry? _features;
+    SettingsWindow? _settingsWindow;
+    AwAuiScriptUiHost? _scriptUi;
+    KeyDeckScriptRuntime? _scriptRuntime;
+    ScriptCatalog? _scriptCatalog;
     TrayIcon? _tray;
     GlobalHotKeyRegistration? _hotkey;
     IDispatcher? _dispatcher;
@@ -50,8 +59,14 @@ public sealed class KeyDeckApp : Application
         s_instance = this;
         _dispatcher = Lifetime.PlatformBackend?.Dispatcher;
         _appIcon = LoadAppIcon();
+        _features = KeyDeckFeatures.CreateRegistry(_database.FeatureGroups, OpenSettings);
 
-        _view = new MainView(_config) { HideRequested = HideWindow, PinnedChanged = OnPinnedChanged };
+        _scriptUi = new AwAuiScriptUiHost(_dispatcher, () => _window);
+        _scriptRuntime = new KeyDeckScriptRuntime(_database, _scriptUi);
+        _scriptCatalog = new ScriptCatalog(_database, _features, _scriptRuntime);
+        _scriptCatalog.Refresh();
+
+        _view = new MainView(_config, _features, _dispatcher, _scriptCatalog) { HideRequested = HideWindow, PinnedChanged = OnPinnedChanged };
         _view.SaveRequested = config => _configSaver.Schedule(config);
         _window = new Window(CreateWindowOptions())
         {
@@ -105,6 +120,13 @@ public sealed class KeyDeckApp : Application
     public override void OnExit(int exitCode)
     {
         s_instance = null;
+        _settingsWindow?.Close();
+        _settingsWindow = null;
+        _features = null;
+        _scriptCatalog = null;
+        _scriptUi?.Dispose();
+        _scriptUi = null;
+        _scriptRuntime = null;
         _configSaver.Dispose();
         _database.Dispose();
         DisconnectShell();
@@ -235,6 +257,20 @@ public sealed class KeyDeckApp : Application
         _view?.ApplyConfig(_config);
     }
 
+    void OpenSettings()
+    {
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(OpenSettings);
+            return;
+        }
+
+        if (_features is null) return;
+        if (_settingsWindow is null || _settingsWindow.IsClosed)
+            _settingsWindow = new SettingsWindow(_features, _appIcon);
+        _settingsWindow.Show();
+    }
+
     void ExitApp()
     {
         DisconnectShell();
@@ -283,6 +319,7 @@ public sealed class KeyDeckApp : Application
 
         var menu = new NativeMenu();
         menu.Items.Add(new NativeMenuItem("显示 / 隐藏", ToggleWindow));
+        menu.Items.Add(new NativeMenuItem("设置…", OpenSettings));
         menu.Items.Add(new NativeMenuItem("重新加载配置", ReloadConfig));
         menu.Items.Add(NativeMenuItem.Separator());
         menu.Items.Add(new NativeMenuItem("退出", ExitApp));

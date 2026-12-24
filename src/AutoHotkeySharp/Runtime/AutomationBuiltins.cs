@@ -212,11 +212,7 @@ internal static unsafe class AutomationBuiltins
         registry.Register("Sleep", (context, args) =>
         {
             long delay = AhkValueOps.ToInteger(args[0]);
-            if (delay > 0)
-            {
-                if (context.CancellationToken.WaitHandle.WaitOne((int)Math.Min(delay, int.MaxValue)))
-                    context.CancellationToken.ThrowIfCancellationRequested();
-            }
+            context.Interpreter.SleepWithPump((int)Math.Clamp(delay, 0, int.MaxValue));
             return string.Empty;
         }, 1, 1);
 

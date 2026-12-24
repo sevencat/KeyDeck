@@ -230,6 +230,52 @@ internal static class KeyDeckStyles
             text-overflow: ellipsis;
         }
 
+        .result-badge {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2px 7px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 999px;
+            background-color: rgba(255, 255, 255, 0.06);
+            box-sizing: border-box;
+        }
+
+        .result-badge-text {
+            color: #aab3c7;
+            font-size: 10px;
+            line-height: 14px;
+            white-space: nowrap;
+        }
+
+        .result-badge.kind-feature {
+            border-color: rgba(126, 166, 255, 0.45);
+            background-color: rgba(94, 140, 255, 0.20);
+        }
+
+        .result-badge.kind-feature .result-badge-text {
+            color: #cfe0ff;
+        }
+
+        .result-badge.kind-script {
+            border-color: rgba(255, 200, 120, 0.4);
+            background-color: rgba(255, 180, 80, 0.14);
+        }
+
+        .result-badge.kind-script .result-badge-text {
+            color: #ffe0b0;
+        }
+
+        .result-badge.kind-ai {
+            border-color: rgba(190, 150, 255, 0.45);
+            background-color: rgba(150, 100, 255, 0.18);
+        }
+
+        .result-badge.kind-ai .result-badge-text {
+            color: #e2d2ff;
+        }
+
         .error-toast {
             position: absolute;
             left: 12px;
@@ -378,6 +424,7 @@ internal static class KeyDeckStyles
         }
 
         .claunch-cell {
+            position: relative;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -390,6 +437,37 @@ internal static class KeyDeckStyles
             border-radius: 8px;
             background-color: rgba(255, 255, 255, 0.03);
             box-sizing: border-box;
+        }
+
+        .claunch-cell.is-unavailable {
+            opacity: 0.45;
+            border-style: dashed;
+        }
+
+        .claunch-cell-badge {
+            position: absolute;
+            top: 3px;
+            right: 4px;
+            padding: 0 4px;
+            border: 1px solid rgba(126, 166, 255, 0.4);
+            border-radius: 4px;
+            background-color: rgba(94, 140, 255, 0.22);
+        }
+
+        .claunch-cell-badge.is-script {
+            border-color: rgba(255, 200, 120, 0.4);
+            background-color: rgba(255, 180, 80, 0.16);
+        }
+
+        .claunch-cell-badge-text {
+            color: #cfe0ff;
+            font-size: 9px;
+            line-height: 13px;
+            white-space: nowrap;
+        }
+
+        .claunch-cell-badge.is-script .claunch-cell-badge-text {
+            color: #ffe0b0;
         }
 
         .claunch-cell.is-filled:hover {
@@ -500,6 +578,14 @@ internal static class KeyDeckStyles
             font-size: 11px;
         }
 
+        .panel-field-value {
+            color: #dfe5f2;
+            font-size: 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         input#keydeck-panel-name,
         input#keydeck-panel-path,
         input#keydeck-panel-cols,
@@ -600,6 +686,126 @@ internal static class KeyDeckStyles
 
         .panel-btn.is-danger .panel-btn-text {
             color: #ffd7da;
+        }
+
+        .panel-selector {
+            gap: 8px;
+        }
+
+        .panel-selector-list {
+            flex: 1;
+            min-height: 0;
+            display: block;
+        }
+
+        .panel-selector-list-inner {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding-right: 2px;
+        }
+
+        .panel-selector-row {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 7px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 7px;
+            background-color: rgba(255, 255, 255, 0.03);
+            box-sizing: border-box;
+        }
+
+        .panel-selector-row:hover {
+            background-color: rgba(255, 255, 255, 0.07);
+        }
+
+        .panel-selector-row.is-selected {
+            border-color: rgba(126, 166, 255, 0.5);
+            background-color: rgba(94, 140, 255, 0.24);
+        }
+
+        .panel-selector-glyph {
+            flex: 0 0 26px;
+            width: 26px;
+            height: 26px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+        }
+
+        .panel-selector-glyph-text {
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .panel-selector-text {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+        }
+
+        .panel-selector-title {
+            color: #eef2fa;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .panel-selector-subtitle {
+            color: #8e97ab;
+            font-size: 11px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .panel-selector-badge {
+            flex: 0 0 auto;
+            padding: 1px 6px;
+            border: 1px solid rgba(126, 166, 255, 0.4);
+            border-radius: 5px;
+            background-color: rgba(94, 140, 255, 0.18);
+        }
+
+        .panel-selector-badge.is-script {
+            border-color: rgba(255, 200, 120, 0.4);
+            background-color: rgba(255, 180, 80, 0.14);
+        }
+
+        .panel-selector-badge-text {
+            color: #cfe0ff;
+            font-size: 10px;
+            white-space: nowrap;
+        }
+
+        .panel-selector-badge.is-script .panel-selector-badge-text {
+            color: #ffe0b0;
+        }
+
+        .panel-selector-empty {
+            padding: 18px 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .panel-selector-empty-text {
+            color: #8e97ab;
+            font-size: 12px;
+        }
+
+        .panel-selector-mode {
+            color: #8e97ab;
+            font-size: 11px;
+            flex-shrink: 0;
         }
         """;
 }

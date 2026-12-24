@@ -25,6 +25,7 @@ public static class AhkValueOps
         AhkArray => AhkValueType.Array,
         AhkMap => AhkValueType.Map,
         AhkObject => AhkValueType.Object,
+        IAhkDynamicObject => AhkValueType.Object,
         AhkFunction => AhkValueType.Function,
         _ => AhkValueType.Unset,
     };

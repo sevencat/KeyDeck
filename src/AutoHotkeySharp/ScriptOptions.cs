@@ -16,6 +16,9 @@ public sealed class ScriptOptions
 
     public IScriptUiHost? Ui { get; init; }
 
+    /// <summary>Optional host for script Gui windows and menus; when omitted, Gui.Show fails.</summary>
+    public IScriptGuiHost? GuiHost { get; init; }
+
     /// <summary>Optional input host for Send/Click/MouseMove; defaults to Win32 SendInput.</summary>
     public IScriptInputHost? Input { get; init; }
 }

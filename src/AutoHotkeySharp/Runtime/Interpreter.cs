@@ -12,6 +12,7 @@ internal sealed class Interpreter
     readonly Scope _globalScope;
     readonly ScriptRuntimeContext _context;
     readonly AutomationState _automation;
+    readonly ScriptGuiManager _gui;
     readonly Dictionary<string, ScriptFunction> _functions = new(StringComparer.OrdinalIgnoreCase);
     Scope _scope;
     int _currentLine;
@@ -31,6 +32,7 @@ internal sealed class Interpreter
         _globalScope = new Scope(parent: null, isFunctionBoundary: true);
         _scope = _globalScope;
         _context = new ScriptRuntimeContext(this);
+        _gui = new ScriptGuiManager(this, options.GuiHost);
     }
 
     public ScriptOptions Options { get; }
@@ -38,6 +40,8 @@ internal sealed class Interpreter
     public CancellationToken CancellationToken => _cancellationToken;
 
     internal AutomationState Automation => _automation;
+
+    internal ScriptGuiManager Gui => _gui;
 
     public int CurrentLine => _currentLine;
 
@@ -53,11 +57,16 @@ internal sealed class Interpreter
 
         try
         {
-            ExecuteStatements(_program.Statements);
-        }
-        catch (ReturnSignal signal)
-        {
-            returnValue = signal.Value;
+            try
+            {
+                ExecuteStatements(_program.Statements);
+            }
+            catch (ReturnSignal signal)
+            {
+                returnValue = signal.Value;
+            }
+
+            _gui.RunEventLoop();
         }
         catch (ExitAppSignal signal)
         {
@@ -70,6 +79,10 @@ internal sealed class Interpreter
         catch (ContinueSignal)
         {
             throw new AhkException("'continue' can only be used inside a loop.", _currentLine, _currentColumn);
+        }
+        finally
+        {
+            _gui.CloseAll();
         }
 
         stopwatch.Stop();
@@ -406,6 +419,59 @@ internal sealed class Interpreter
         throw new AhkException($"Function '{name}' not found.", _currentLine, _currentColumn);
     }
 
+    internal AhkFunction ResolveCallback(object? value)
+    {
+        if (value is AhkFunction function)
+            return function;
+        if (value is string name && !string.IsNullOrWhiteSpace(name))
+        {
+            object resolved = ResolveFunction(name.Trim());
+            if (resolved is AhkFunction resolvedFunction)
+                return resolvedFunction;
+        }
+        throw new AhkException("Expected a function or function name for the event callback.");
+    }
+
+    internal void SleepWithPump(int milliseconds) => _gui.Sleep(milliseconds);
+
+    internal object? InvokeCallback(AhkFunction function, object?[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        object?[] effective = AdaptCallbackArguments(function, arguments);
+        try
+        {
+            return InvokeFunction(function, effective, 0, 0);
+        }
+        catch (AhkException exception) when (exception.Line == 0)
+        {
+            throw exception.WithPosition(_currentLine, _currentColumn);
+        }
+    }
+
+    static object?[] AdaptCallbackArguments(AhkFunction function, object?[] arguments)
+    {
+        if (function.UserFunction is { } userFunction && arguments.Length > 0)
+        {
+            bool hasVariadic = false;
+            foreach (Parameter parameter in userFunction.Parameters)
+            {
+                if (parameter.IsVariadic)
+                {
+                    hasVariadic = true;
+                    break;
+                }
+            }
+
+            if (!hasVariadic)
+            {
+                int max = userFunction.Parameters.Count;
+                if (arguments.Length > max)
+                    return max == 0 ? [] : arguments[..max];
+            }
+        }
+        return arguments;
+    }
+
     object? EvaluateUnary(UnaryExpr unary)
     {
         switch (unary.Operator)
@@ -639,6 +705,17 @@ internal sealed class Interpreter
                 object? container = Evaluate(member.Target);
                 switch (container)
                 {
+                    case IAhkDynamicObject dynamicObject:
+                        try
+                        {
+                            dynamicObject.SetMember(member.Member, value);
+                        }
+                        catch (AhkException exception) when (exception.Line == 0)
+                        {
+                            throw exception.WithPosition(line, column);
+                        }
+                        break;
+
                     case AhkObject obj:
                         obj.SetProperty(member.Member, value);
                         break;
@@ -672,6 +749,17 @@ internal sealed class Interpreter
 
                     case AhkMap map:
                         map.Set(key, value);
+                        break;
+
+                    case IAhkDynamicObject dynamicObject:
+                        try
+                        {
+                            dynamicObject.SetIndex(key, value);
+                        }
+                        catch (AhkException exception) when (exception.Line == 0)
+                        {
+                            throw exception.WithPosition(line, column);
+                        }
                         break;
 
                     case AhkObject obj:
@@ -917,6 +1005,16 @@ internal sealed class Interpreter
         object? target = Evaluate(member.Target);
         switch (target)
         {
+            case IAhkDynamicObject dynamicObject:
+                try
+                {
+                    return dynamicObject.GetMember(member.Member);
+                }
+                catch (AhkException exception) when (exception.Line == 0)
+                {
+                    throw exception.WithPosition(member.Line, member.Column);
+                }
+
             case AhkObject obj:
                 if (obj.TryGetProperty(member.Member, out object? property))
                     return property;
@@ -955,6 +1053,16 @@ internal sealed class Interpreter
 
         switch (target)
         {
+            case IAhkDynamicObject dynamicObject:
+                try
+                {
+                    return dynamicObject.GetIndex(key);
+                }
+                catch (AhkException exception) when (exception.Line == 0)
+                {
+                    throw exception.WithPosition(index.Line, index.Column);
+                }
+
             case AhkArray array:
                 return array.Get(AhkValueOps.ToInteger(key, index.Line, index.Column), index.Line, index.Column);
 
@@ -1004,6 +1112,16 @@ internal sealed class Interpreter
 
         switch (target)
         {
+            case IAhkDynamicObject dynamicObject:
+                try
+                {
+                    return dynamicObject.InvokeMember(member.Member, arguments);
+                }
+                catch (AhkException exception) when (exception.Line == 0)
+                {
+                    throw exception.WithPosition(member.Line, member.Column);
+                }
+
             case AhkArray array:
                 return InvokeArrayMethod(array, member.Member, arguments, member.Line, member.Column);
 
