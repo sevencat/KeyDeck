@@ -103,6 +103,19 @@ public sealed class BufferAndFormatTests
     }
 
     [Fact]
+    public void UriEncode_BuiltinEncodesUtf8WithRfc3986UnreservedSet()
+    {
+        Assert.Equal("%E4%BD%A0%20a-b_c.d~%21", ScriptTest.RunString("return UriEncode(\"你 a-b_c.d~!\")"));
+        Assert.Equal(string.Empty, ScriptTest.RunString("return UriEncode(\"\")"));
+        Assert.Equal(
+            "https%3A%2F%2Fexample.com%2F%3Fq%3D1%26b%3D2",
+            ScriptTest.RunString("return UriEncode(\"https://example.com/?q=1&b=2\")"));
+        Assert.Equal(
+            "%E6%B5%8B%E8%AF%95",
+            ScriptTest.RunString("return UriEncode(A_Args[1])", new ScriptOptions { Args = ["测试"] }));
+    }
+
+    [Fact]
     public void UriEncodeScript_EncodesUtf8BytesLikeAutoHotkeyV2()
     {
         string script = """

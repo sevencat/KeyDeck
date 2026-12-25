@@ -28,6 +28,7 @@ internal static class CoreBuiltins
         registry.Register("RTrim", (_, args) => Trim(args, TrimKind.End), 1, 2);
         registry.Register("InStr", (_, args) => InStr(args), 2, 4);
         registry.Register("StrReplace", (_, args) => StrReplace(args), 2, 5);
+        registry.Register("UriEncode", (_, args) => UriEncode(AhkValueOps.ToStringValue(args[0])), 1, 1);
 
         registry.Register("Integer", (_, args) => AhkValueOps.ToInteger(args[0]), 1, 1);
         registry.Register("Float", (_, args) => AhkValueOps.ToDouble(args[0]), 1, 1);
@@ -131,6 +132,31 @@ internal static class CoreBuiltins
             TrimKind.End => text.TrimEnd(characters),
             _ => text.Trim(characters),
         };
+    }
+
+    static string UriEncode(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
+        byte[] bytes = Encoding.UTF8.GetBytes(text);
+        var builder = new StringBuilder(bytes.Length * 3);
+        foreach (byte b in bytes)
+        {
+            if ((b >= 0x30 && b <= 0x39)
+                || (b >= 0x41 && b <= 0x5A)
+                || (b >= 0x61 && b <= 0x7A)
+                || b == 0x2D || b == 0x2E || b == 0x5F || b == 0x7E)
+            {
+                builder.Append((char)b);
+            }
+            else
+            {
+                builder.Append('%');
+                builder.Append(((int)b).ToString("X2", CultureInfo.InvariantCulture));
+            }
+        }
+        return builder.ToString();
     }
 
     static long InStr(object?[] args)

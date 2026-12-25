@@ -87,6 +87,8 @@ public sealed class MainView : Component
 
     public Action? OpenScriptManagerRequested { get; set; }
 
+    public Action? OpenAboutRequested { get; set; }
+
     public void ApplyConfig(AppConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -172,20 +174,30 @@ public sealed class MainView : Component
                         new Div
                         {
                             Class = "pin-toggle",
+                            AriaLabel = "脚本编辑器",
                             OnClick = _ => OpenScriptManagerRequested?.Invoke(),
-                            Children = [new Text("脚本编辑器") { Class = "pin-toggle-text" }],
+                            Children = [new Text("\uE70F") { Class = "pin-toggle-icon" }],
                         },
                         new Div
                         {
                             Class = "pin-toggle",
+                            AriaLabel = "设置",
                             OnClick = _ => OpenSettingsRequested?.Invoke(),
-                            Children = [new Text("设置") { Class = "pin-toggle-text" }],
+                            Children = [new Text("\uE713") { Class = "pin-toggle-icon" }],
+                        },
+                        new Div
+                        {
+                            Class = "pin-toggle",
+                            AriaLabel = "关于",
+                            OnClick = _ => OpenAboutRequested?.Invoke(),
+                            Children = [new Text("\uE946") { Class = "pin-toggle-icon" }],
                         },
                         new Div
                         {
                             Class = pinned ? "pin-toggle is-active" : "pin-toggle",
+                            AriaLabel = pinned ? "已固定" : "固定",
                             OnClick = _ => TogglePinned(),
-                            Children = [new Text(pinned ? "已固定" : "固定") { Class = "pin-toggle-text" }],
+                            Children = [new Text(pinned ? "\uE77A" : "\uE718") { Class = "pin-toggle-icon" }],
                         },
                         new Text(_hotkeyLabel.Value) { Class = "hotkey-badge" },
                     ],

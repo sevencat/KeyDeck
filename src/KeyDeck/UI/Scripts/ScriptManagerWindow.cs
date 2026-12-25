@@ -13,6 +13,8 @@ public sealed class ScriptManagerWindow
 {
     readonly Window _window;
     readonly ScriptManagerView _view;
+    readonly Bitmap? _icon;
+    ScriptHelpWindow? _helpWindow;
 
     public ScriptManagerWindow(
         Func<IReadOnlyList<ScriptRecord>> list,
@@ -26,7 +28,18 @@ public sealed class ScriptManagerWindow
         Func<string, string, ScriptRecord>? rename = null,
         IDispatcher? dispatcher = null)
     {
-        _view = new ScriptManagerView(list, save, delete, reload, openFolder, scriptsDirectory, execute, rename, dispatcher);
+        _icon = icon;
+        _view = new ScriptManagerView(
+            list,
+            save,
+            delete,
+            reload,
+            openFolder,
+            scriptsDirectory,
+            execute,
+            rename,
+            dispatcher,
+            OpenHelp);
         _window = new Window(new WindowOptions
         {
             Title = "脚本管理",
@@ -46,7 +59,12 @@ public sealed class ScriptManagerWindow
         {
             Content = _view,
         };
-        _window.Closed += _ => _view.HandleWindowClosed();
+        _window.Closed += _ =>
+        {
+            _view.HandleWindowClosed();
+            _helpWindow?.Close();
+            _helpWindow = null;
+        };
     }
 
     public bool IsClosed => _window.IsClosed;
@@ -67,7 +85,18 @@ public sealed class ScriptManagerWindow
 
     public void Close()
     {
+        _helpWindow?.Close();
+        _helpWindow = null;
         if (!_window.IsClosed)
             _window.Close();
+    }
+
+    void OpenHelp()
+    {
+        if (_window.IsClosed)
+            return;
+        if (_helpWindow is null || _helpWindow.IsClosed)
+            _helpWindow = new ScriptHelpWindow(_icon);
+        _helpWindow.Show();
     }
 }

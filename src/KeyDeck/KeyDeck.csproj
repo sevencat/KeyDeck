@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>KeyDeck</RootNamespace>
     <AssemblyName>KeyDeck</AssemblyName>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <UseWPF>false</UseWPF>
     <UseWindowsForms>false</UseWindowsForms>
     <PublishAot>true</PublishAot>
@@ -25,8 +25,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AwAUI.Desktop.App" Version="0.3.13" />
-    <PackageReference Include="AwAUI.Arc.Markdown" Version="0.1.17" />
+    <PackageReference Include="AwAUI.Desktop.App" Version="0.3.20" />
+    <PackageReference Include="AwAUI.Arc.Markdown" Version="0.3.8" />
     <ProjectReference Include="..\KeyDeck.Core\KeyDeck.Core.csproj" />
     <ProjectReference Include="..\KeyDeck.Storage\KeyDeck.Storage.csproj" />
     <ProjectReference Include="..\AutoHotkeySharp\AutoHotkeySharp.csproj" />

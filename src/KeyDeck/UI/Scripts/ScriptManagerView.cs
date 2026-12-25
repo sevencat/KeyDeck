@@ -23,6 +23,7 @@ public sealed class ScriptManagerView : Component
     readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<ScriptResult>>? _execute;
     readonly Func<string, string, ScriptRecord>? _rename;
     readonly IDispatcher? _dispatcher;
+    readonly Action? _openHelp;
     readonly State<int> _revision = new(0);
     readonly State<string?> _message = new((string?)null);
     readonly State<string> _messageTone = new("info");
@@ -48,7 +49,8 @@ public sealed class ScriptManagerView : Component
         string scriptsDirectory,
         Func<string, IReadOnlyList<string>, CancellationToken, Task<ScriptResult>>? execute = null,
         Func<string, string, ScriptRecord>? rename = null,
-        IDispatcher? dispatcher = null)
+        IDispatcher? dispatcher = null,
+        Action? openHelp = null)
     {
         _list = list ?? throw new ArgumentNullException(nameof(list));
         _save = save ?? throw new ArgumentNullException(nameof(save));
@@ -59,6 +61,7 @@ public sealed class ScriptManagerView : Component
         _execute = execute;
         _rename = rename;
         _dispatcher = dispatcher;
+        _openHelp = openHelp;
         _scripts = _list().ToList();
         if (_scripts.Count > 0)
         {
@@ -104,6 +107,7 @@ public sealed class ScriptManagerView : Component
                     Class = "script-header-actions",
                     Children =
                     [
+                        BuildButton("内置函数与语法", "script-btn", () => _openHelp?.Invoke(), enabled: _openHelp is not null),
                         BuildButton("打开脚本文件夹", "script-btn", OpenFolder, enabled: _openFolder is not null),
                         BuildButton("重新扫描", "script-btn", ReloadScripts),
                     ],
@@ -267,10 +271,12 @@ public sealed class ScriptManagerView : Component
             Children =
             [
                 new Text(readOnly ? "脚本内容（内置脚本不可修改）" : "脚本内容") { Class = "script-label" },
-                new Div
+                new ScrollViewer
                 {
                     Class = "script-source-wrap",
-                    Children = [sourceBox],
+                    VerticalScroll = true,
+                    HorizontalScroll = false,
+                    Content = sourceBox,
                 },
             ],
         });

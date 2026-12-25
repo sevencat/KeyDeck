@@ -4,7 +4,7 @@
 
 面向 Windows 的轻量级快速启动器：把「一侧即时搜索」和「另一侧 CLaunch 快捷启动面板」合二为一，追求毫秒级呼出、低内存占用与原生质感。
 
-当前版本：**v0.5.0**
+当前版本：**v0.6.0**
 
 当前版本已包含：无边框亚克力窗口、全局热键、托盘、单实例、左右 / 上下双栏、开始菜单搜索与启动、CLaunch 分组网格与配置持久化；支持从 `CLaunch.ini` 导入分组与格子覆盖当前面板；BLite 单文件存储与旧 `panels.json` 自动迁移；内置 **AutoHotkeySharp** 脚本引擎（`ahk.dll`），提供内置「清理回收站」脚本、用户脚本目录、脚本数据 / 机密存储与可视化脚本管理（新建 / 编辑 / 保存 / 删除 / 重新扫描）；内置功能分组开关与设置页；内置 **AI 问答**（OpenAI 兼容流式对话、AwAUI Arc Markdown，`Enter` 发送 / `Shift+Enter` 换行）；右侧面板空格子选择器、多类型格子（应用 / 内置功能 / 脚本）与已填充格子右键菜单（打开所在文件夹 / 使用管理员启动 / 删除 / 项目属性对话框）。完整设计见 `docs/本期规划与设计.md`。
 
@@ -16,7 +16,7 @@
 
 - 按 `Alt+Space` 呼出 / 隐藏窗口；若该组合已被其他程序占用，会自动回退为 `Ctrl+Alt+Space`（界面品牌行与托盘提示会显示实际热键）。
 - 呼出时窗口显示在鼠标所在显示器的工作区中央，并自动聚焦搜索框、全选已有文字。
-- 按 `Esc` 或点击其他窗口会隐藏；点击品牌行右侧的「固定」可切换为「已固定」，此时窗口失焦也不会隐藏，再次点击恢复；品牌行还提供「脚本编辑器」（打开脚本管理窗口）与「设置」入口，无需先打开托盘菜单。
+- 按 `Esc` 或点击其他窗口会隐藏；点击品牌行右侧的图钉按钮可切换固定 / 已固定（固定后窗口失焦也不会隐藏，再次点击恢复）；品牌行还提供图标按钮：铅笔（脚本编辑器，打开脚本管理窗口）、齿轮（设置）、信息（关于窗口显示版本号与 GitHub 地址 `https://github.com/sevencat/KeyDeck`，可点击地址或「打开 GitHub」在默认浏览器中访问），均带 `AriaLabel` 无障碍标签，无需先打开托盘菜单。
 - 关闭窗口只是隐藏，进程继续驻留托盘；再次运行 `KeyDeck.exe` 会唤醒已有实例，不会启动第二个进程。
 - 托盘菜单：单击图标切换显示 / 隐藏；右键提供「显示 / 隐藏」「设置…」「重新加载配置」「退出」。「重新加载配置」会先刷盘保存，再从 BLite 存储重读配置并刷新界面。
 
@@ -102,12 +102,13 @@ KeyDeck 内置自研的 AutoHotkey v2 子集解释器 **AutoHotkeySharp**（程�
 
 #### 脚本管理与编辑
 
-- 入口：主窗口品牌行「脚本编辑器」按钮，或设置窗口的「脚本管理」卡片 →「管理脚本…」，打开独立**脚本管理**窗口（820×620，可调整大小，带主程序图标）。窗口左侧为脚本列表（置顶显示内置「清理回收站」，其后为用户脚本，显示名称与文件名；文件缺失时标记「文件未找到」），右侧为编辑区。
+- 入口：主窗口品牌行「脚本编辑器」按钮，或设置窗口的「脚本管理」卡片 →「管理脚本…」，打开独立**脚本管理**窗口（820×620，可调整大小，带主程序图标）。窗口左侧为脚本列表（置顶显示内置「清理回收站」，其后为用户脚本，显示名称与文件名；文件缺失时标记「文件未找到」），右侧为编辑区；窗口头部提供「内置函数与语法」按钮，打开可滚动的速查窗口（语法说明、内置变量、按类别分组的内置函数与常用示例）。
 - **内置脚本**（清理回收站）以只读方式展示源码，保存 / 删除按钮禁用，无法修改或删除。
 - **新建脚本**：点击「＋ 新建」，填写文件名（可省略 `.ahk` 扩展名，自动补全；拒绝空名、非法字符、系统保留名与同名冲突）与脚本内容（AwAUI 多行输入框）。
 - **保存 / 编辑**：修改文件名或内容后点击右下角「保存」（新建脚本时同样为「保存」，不再显示「创建脚本」）。保存前会用 AutoHotkeySharp 做语法校验，发现错误时显示具体行列与原因并拒绝写入，不会破坏原文件；校验通过后以 UTF-8（无 BOM）写入 `%LocalAppData%\KeyDeck\Scripts\<文件名>`，更新描述（取首个 `;` 注释行）、哈希与搜索 / 面板注册，立即生效，无需重启或手动重扫。
 - **执行（测试）**：编辑区底部提供「执行参数（可选）」输入框（空格分隔、支持双引号，传给脚本 `A_Args`）与「执行」按钮；无需先保存即可在后台线程运行当前编辑区源码（同样先做语法校验，内置只读脚本不可执行测试），执行结果显示在顶部消息条：退出码、耗时与返回值（过长截断），失败时显示错误信息。
 - **重命名**：点击编辑区底部「重命名」，在下方输入新文件名后点击「确认重命名」（或「取消」退出重命名）；也可直接修改文件名输入框后点击「保存」。重命名只改脚本文件，不写入编辑区未保存的源码，同时保留脚本 ID、脚本数据与机密，并立即刷新搜索与面板注册；其他脚本已使用的文件名或磁盘上未登记的 `同名.ahk` 会被拒绝。
+- **脚本内容滚动**：脚本内容区是独立的滚动容器（带内部滚动条），鼠标滚轮或拖动滚动条只滚动脚本内容；标题、文件名、执行参数与底部操作按钮始终固定可见，不再滚动整个面板。
 - **还原**：丢弃当前未保存的文件名与内容修改，恢复为已保存版本。
 - **删除**：点击「删除」后按钮变为红色「确认删除」，再次点击才会删除脚本文件、BLite 元数据与搜索条目（避免误删）；脚本数据与 DPAPI 机密按既有策略保留。
 - **重新扫描**：重新扫描脚本目录，加载外部新增或被外部编辑过的 `.ahk` 文件并刷新列表与编辑区。
@@ -151,25 +152,9 @@ if (A_Args.Length > 0) {
 Keyword := Trim(Keyword)
 if (Keyword = "")
     ExitApp()
+; UriEncode 为 AutoHotkeySharp 内置函数，无需在脚本中自行定义
 Run("https://www.google.com/search?q=" . UriEncode(Keyword))
 ExitApp()
-
-UriEncode(Uri) {
-    Var := Buffer(StrPut(Uri, "UTF-8") - 1)
-    StrPut(Uri, Var, "UTF-8")
-    Res := ""
-    Loop Var.Size {
-        Code := NumGet(Var, A_Index - 1, "UChar")
-        if ((Code >= 0x30 && Code <= 0x39)
-            || (Code >= 0x41 && Code <= 0x5A)
-            || (Code >= 0x61 && Code <= 0x7A)
-            || Code = 0x2D || Code = 0x2E || Code = 0x5F || Code = 0x7E)
-            Res .= Chr(Code)
-        else
-            Res .= Format("%{:02X}", Code)
-    }
-    return Res
-}
 ```
 
 #### 脚本数据与机密
@@ -197,7 +182,7 @@ UriEncode(Uri) {
 | 控件 | `ControlGetText`、`ControlSetText`、`ControlGetPos`、`ControlClick` |
 | 注册表 | `RegRead`、`RegWrite`、`RegDelete`、`RegDeleteKey`、`RegCreateKey` |
 | 交互 / 提示 | `MsgBox`、`InputBox`、`ToolTip`、`TrayTip`、`SoundBeep`、`EnvGet`、`EnvSet` |
-| 字符串 / 正则 | `StrLen`、`SubStr`、`InStr`、`StrReplace`、`StrLower`、`StrUpper`、`Trim`、`LTrim`、`RTrim`、`Chr`、`Ord`、`Format`、`StrSplit`、`StrCompare`、`RegExMatch`、`RegExReplace`、`IsDigit`、`IsAlpha`、`IsAlnum`、`IsSpace`、`IsUpper`、`IsLower`、`IsXDigit`、`IsInteger`、`IsFloat` |
+| 字符串 / 正则 | `StrLen`、`SubStr`、`InStr`、`StrReplace`、`StrLower`、`StrUpper`、`Trim`、`LTrim`、`RTrim`、`Chr`、`Ord`、`Format`、`UriEncode`、`StrSplit`、`StrCompare`、`RegExMatch`、`RegExReplace`、`IsDigit`、`IsAlpha`、`IsAlnum`、`IsSpace`、`IsUpper`、`IsLower`、`IsXDigit`、`IsInteger`、`IsFloat` |
 | 缓冲 / 内存 | `Buffer`、`StrPut`、`NumGet` |
 | 数学 | `Abs`、`Ceil`、`Floor`、`Round`、`Max`、`Min`、`Mod`、`Sqrt`、`Sin`、`Cos`、`Tan`、`ASin`、`ACos`、`ATan`、`ATan2`、`Ln`、`Log`、`Exp`、`Pow`、`IsNaN`、`Number`、`Integer`、`Float` |
 | 时间 | `FormatTime`、`DateAdd`、`DateDiff` |
@@ -205,6 +190,7 @@ UriEncode(Uri) {
 | 脚本数据 | `DataRead`、`DataWrite`、`DataDelete`、`SecretRead`、`SecretWrite`、`SecretDelete` |
 | 脚本 GUI / 菜单 | `Gui`、`Menu`、`MenuBar` |
 
+- `UriEncode(Text)`：内置 URL 编码函数，按 UTF-8 字节编码，保留 RFC 3986 非保留字符 `A-Z`、`a-z`、`0-9`、`-`、`.`、`_`、`~`，其余字节输出大写 `%XX`（例如 `UriEncode("测试")` 返回 `%E6%B5%8B%E8%AF%95`，空格编码为 `%20`）。
 - 内置变量：`A_Now`、`A_TickCount`、`A_ScriptName`、`A_ScriptDir`、`A_WorkingDir`、`A_MyDocuments`、`A_AppData`、`A_Temp`、`A_WinDir`、`A_ProgramFiles`、`A_UserName`、`A_ComputerName`、`A_IsAdmin`、`A_ScreenWidth`、`A_ScreenHeight`、`A_Clipboard`、`A_LastError`、`A_LineNumber`、`A_ScriptDataDir`、`A_Args`（脚本参数数组，1 基下标，支持 `A_Args.Length` / `A_Args.Count`，无参数时为空数组）、`A_Index`（`Loop` 当前迭代序号，嵌套循环取最内层，循环外为 0）。
 - 暂不支持（P2）：热键 / 热字串 / `#HotIf`、`InputHook`、`OnMessage`、`OnClipboardChange`、`SetTimer`、`#Persistent`、`Suspend/Pause/Reload`、`try/catch`、类与完整对象协议、COM / `DllCall` / `CallbackCreate` / `NumPut` / ActiveX 等。
 
@@ -269,7 +255,7 @@ BLite 集合说明：
 {
   "layout": {
     "mode": "LeftRight",
-    "splitRatio": 0.4146341463414634
+    "splitRatio": 0.4634146341463415
   },
   "panel": {
     "columns": 5,
@@ -312,7 +298,7 @@ BLite 集合说明：
 | 字段 | 说明 |
 | --- | --- |
 | `layout.mode` | `LeftRight`（左右分栏，默认）或 `TopBottom`（上下分栏）；非法值回退 `LeftRight` |
-| `layout.splitRatio` | 搜索区占比，`0.2` ~ `0.8`，默认约 `0.4146`（上下布局时为高度占比） |
+| `layout.splitRatio` | 搜索区占比，`0.2` ~ `0.8`，默认约 `0.4634`（搜索区 380 : 面板区 440；旧默认值约 `0.4146` 会在加载时自动迁移为新默认，其他自定义值保留；上下布局时为高度占比） |
 | `panel.columns` / `panel.rows` | 网格列数 `1` ~ `9`（默认 `5`）与行数 `1` ~ `6`（默认 `4`） |
 | `panel.activeTabIndex` | 当前激活分组下标，从 `0` 开始 |
 | `panel.tabs[].name` | 分组名称，空值回退为 `未命名` |
@@ -352,7 +338,7 @@ BLite 集合说明：
 - 启用 `AwAUIUseDesktop=true`、`AwAUIUseMarkup=false`，UI 由 C# 构建组件树 + CSS 样式表驱动；
 - **BLite 5.4.1**：源生成映射、零反射、WAL 与事务，替代旧版单一 JSON 文件，承载配置、设置、功能开关、脚本元数据、脚本数据、DPAPI 机密与 AI 会话；选型时排除了依赖运行时反射 / LINQ 表达式编译的 LiteDB；
 - **AutoHotkeySharp**（`ahk.dll`，`net11.0`）：手写词法 / 语法分析、AST 与树遍历解释器，不引用 AwAUI、不调用 AutoHotkey 可执行文件，可独立单测，发布时静态链入 KeyDeck；
-- **AwAUI Arc Markdown 0.1.17**：AI 问答的流式 Markdown 渲染；
+- **AwAUI 0.3.20 / AwAUI Arc Markdown 0.3.8**：自绘 UI 框架与 AI 问答的流式 Markdown 渲染；
 - **Zero-Reflection / AOT-Safe** 是贯穿全项目的硬约束：
   - JSON 一律使用 `System.Text.Json` 源生成器（`[JsonSerializable]`），不用反射式序列化；
   - Win32 互操作一律使用 `[LibraryImport]` 源生成器，不用旧版 `[DllImport]`；
@@ -366,8 +352,8 @@ BLite 集合说明：
 
 | 区域 | 默认占比 | 内容 | 交互 |
 | --- | --- | --- | --- |
-| 搜索流 | 340 / (340+480) ≈ 41.4% | 品牌行 + 脚本编辑器 / 设置 / 固定按钮 + 热键徽标、搜索输入框、结果列表（图标 + 名称 + 路径 / 分组与说明，带类型徽标） | 呼出即聚焦并全选；输入零延迟内存过滤（应用 / 功能 / 脚本混排）；`↑`/`↓`/`PgUp`/`PgDn`/滚轮移动、`Enter` 激活、`Ctrl+Enter` 提权；点击激活；`脚本名 参数…` 形式会把参数传给脚本 `A_Args` |
-| CLaunch 面板 | ≈ 58.6% | 横向分组标签条（默认 编程/办公/系统/网络/娱乐/游戏）+ 可配置网格（默认 5×4） | `Tab` / `Shift+Tab` / `Ctrl+1~9` / 滚轮切换分组；搜索为空时 `1~9` 快速启动当前分组前 9 格；左键启动；左键空格子弹出选择器；右键空格子手动编辑；右键已填格子弹出上下文菜单（打开所在文件夹 / 使用管理员启动 / 删除 / 属性对话框），悬停显示自定义工具提示；`+` 新增分组；`列×行` 按钮编辑网格（列 1~9、行 1~6）；拖入文件、文件夹或 `.lnk` 添加到当前分组 |
+| 搜索流 | 380 / (380+440) ≈ 46.3% | 品牌行 + 脚本编辑器（铅笔）/ 设置（齿轮）/ 关于（信息）/ 固定（图钉）图标按钮 + 热键徽标、搜索输入框、结果列表（图标 + 名称 + 路径 / 分组与说明，带类型徽标） | 呼出即聚焦并全选；输入零延迟内存过滤（应用 / 功能 / 脚本混排）；`↑`/`↓`/`PgUp`/`PgDn`/滚轮移动、`Enter` 激活、`Ctrl+Enter` 提权；点击激活；`脚本名 参数…` 形式会把参数传给脚本 `A_Args` |
+| CLaunch 面板 | ≈ 53.7% | 横向分组标签条（默认 编程/办公/系统/网络/娱乐/游戏）+ 可配置网格（默认 5×4） | `Tab` / `Shift+Tab` / `Ctrl+1~9` / 滚轮切换分组；搜索为空时 `1~9` 快速启动当前分组前 9 格；左键启动；左键空格子弹出选择器；右键空格子手动编辑；右键已填格子弹出上下文菜单（打开所在文件夹 / 使用管理员启动 / 删除 / 属性对话框），悬停显示自定义工具提示；`+` 新增分组；`列×行` 按钮编辑网格（列 1~9、行 1~6）；拖入文件、文件夹或 `.lnk` 添加到当前分组 |
 
 - 默认网格为 **5 列 × 4 行**，可通过网格尺寸按钮或配置调整；`LeftRight` / `TopBottom` 两种布局自动使用常规 / 紧凑格子（上下布局 ≥3 行或左右布局 6 行时缩小图标与字号，避免标题被裁切）。
 - 布局模式（`LeftRight` / `TopBottom`）与分栏比例（`SplitRatio`，钳制在 0.2~0.8）由配置驱动。
@@ -398,10 +384,10 @@ BLite 集合说明：
 
 | 指标 | 设计目标 | 实测结果 |
 | --- | --- | --- |
-| Release 单文件体积 | < 30 MB | **24,003,072 字节 ≈ 22.89 MB**（含 AwAUI、AwAUI.Arc.Markdown、BLite、AutoHotkeySharp 与图标资源，另有调试符号 pdb） |
+| Release 单文件体积 | < 30 MB | **24,287,232 字节 ≈ 23.16 MB**（含 AwAUI、AwAUI.Arc.Markdown、BLite、AutoHotkeySharp 与图标资源，另有调试符号 pdb） |
 | 冷启动到窗口 / 托盘就绪（隐藏驻留） | < 150 ms | 平均约 **108 ms**（区间 63 ~ 168 ms） |
 | 静默常驻内存 | 30 ~ 60 MB | 工作集约 **47.6 MB**（47.2 ~ 48.2 MB），私有内存约 **36.6 MB**（35.4 ~ 38.1 MB） |
-| 单元测试 | 全部通过 | **354 项全部通过**（失败 0、跳过 0） |
+| 单元测试 | 全部通过 | **357 项全部通过**（失败 0、跳过 0） |
 
 ## 工程结构
 
@@ -496,13 +482,14 @@ KeyDeck.sln
 │       ├── CellPropertiesStyles.cs    # 属性窗口与下拉框深色样式
 │       ├── AppIconCache.cs / IconFallback.cs
 │       ├── KeyDeckStyles.cs           # 全局 CSS 样式表
+│       ├── About/                     # AboutView / AboutWindow / AboutStyles（版本号与 GitHub 地址）
 │       ├── Ai/                        # AiChatView / AiChatWindow / AiStyles
 │       ├── ScriptUi/                  # AwAuiScriptUiHost、脚本 GUI 窗口与对话框
-│       ├── Scripts/                   # ScriptManagerView / ScriptManagerWindow / ScriptManagerStyles
+│       ├── Scripts/                   # ScriptManagerView / ScriptManagerWindow / ScriptHelpView / ScriptHelpWindow / ScriptHelpStyles / ScriptManagerStyles
 │       └── Settings/                  # SettingsView / SettingsWindow / CLaunchImportView / CLaunchImportWindow / SettingsStyles
 └── tests/
-    ├── KeyDeck.Core.Tests/            # xUnit 单元测试（190 项：搜索与参数拆分、启动、配置、CLaunch 导入、存储、功能框架与带参激活、面板目标与右键动作）
-    ├── AutoHotkeySharp.Tests/         # xUnit 单元测试（130 项：语法、值、函数库、自动化 P0/P1、脚本 GUI、A_Args）
+    ├── KeyDeck.Core.Tests/            # xUnit 单元测试（192 项：搜索与参数拆分、启动、配置与分栏比例迁移、CLaunch 导入、存储、功能框架与带参激活、面板目标与右键动作、脚本速查内容）
+    ├── AutoHotkeySharp.Tests/         # xUnit 单元测试（131 项：语法、值、函数库、自动化 P0/P1、脚本 GUI、A_Args、UriEncode）
     └── KeyDeck.App.Tests/             # xUnit 单元测试（34 项：脚本目录与脚本管理、脚本重命名、脚本带参执行、数据/UI 宿主、功能开关、面板分派、AI 会话）
 ```
 
@@ -525,7 +512,7 @@ dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=tru
 
 发布产物位于 `src/KeyDeck/bin/Release/net11.0-windows/win-x64/publish/KeyDeck.exe`，为自包含单文件，目标机器无需预装 .NET 运行时（Debug 构建运行需要 .NET 11 运行时）。
 
-推送到远端的 `v*` 标签（例如当前版本 `v0.5.0`）会触发 `.github/workflows/release.yml`：自动运行 `dotnet test`、NativeAOT 发布并打包 `KeyDeck-<tag>-win-x64.zip`（内含 `KeyDeck.exe`、`README.md`、`LICENSE`）创建或更新 GitHub Release。
+推送到远端的 `v*` 标签（例如当前版本 `v0.6.0`）会触发 `.github/workflows/release.yml`：自动运行 `dotnet test`、NativeAOT 发布并打包 `KeyDeck-<tag>-win-x64.zip`（内含 `KeyDeck.exe`、`README.md`、`LICENSE`）创建或更新 GitHub Release。
 
 若 Visual Studio / Windows SDK 安装在自定义位置，ILCompiler 的 vcvars 探测可能找不到 SDK 库路径；可显式提供环境变量并启用环境工具链模式：
 
@@ -557,7 +544,8 @@ dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=tru
 - 功能分组框架（核心锁定、脚本、AI 问答）与设置窗口，开关立即生效并持久化，关闭分组隐藏入口并保留用户数据；
 - AutoHotkeySharp（`ahk.dll`）AHK v2 子集解释器：语言核心（函数、循环、lambda、对象 / 数组 / Map）、P0 自动化函数、P1 文件 / 注册表 / 进程 / 控件 / 键鼠 / 纯函数，脚本数据与 DPAPI 机密，AwAUI 宿主对话框与声明式 GUI / 菜单；
 - 内置「清理回收站」脚本与 `%LocalAppData%\KeyDeck\Scripts` 用户脚本发现、元数据管理与搜索结果注册；
-- 脚本管理窗口：主窗口品牌行「脚本编辑器」与设置页入口，脚本列表、新建 / 编辑 / 显式重命名（保留 ID、数据与搜索注册）/ 保存（保存前 AHK 语法校验）、执行测试（可选参数传给 `A_Args`，显示退出码 / 耗时 / 返回值）、两步确认删除、还原、重新扫描与打开脚本文件夹，内置脚本只读，保存后立即同步搜索与面板选择器；
+- 脚本管理窗口：主窗口品牌行「脚本编辑器」与设置页入口，脚本列表、新建 / 编辑 / 显式重命名（保留 ID、数据与搜索注册）/ 保存（保存前 AHK 语法校验）、执行测试（可选参数传给 `A_Args`，显示退出码 / 耗时 / 返回值）、两步确认删除、还原、重新扫描与打开脚本文件夹，内置脚本只读，保存后立即同步搜索与面板选择器；头部「内置函数与语法」打开可滚动的速查窗口（语法说明、内置变量、内置函数分类与常用示例）；
+- 关于窗口：主窗口品牌行「关于」打开，显示 KeyDeck 版本号、简介与 GitHub 地址（点击地址或「打开 GitHub」按钮在默认浏览器中访问仓库）；
 - 内置 AI 问答：OpenAI 兼容流式对话、AwAUI Arc Markdown 渲染、会话 / 消息持久化、DPAPI API Key、设置面板、停止与错误重试，输入框支持 `Enter` 发送与 `Shift+Enter` 换行；
 - BLite 单文件存储（`keydeck.blite`）、`Config/main` 整条 JSON、`panels.json` 首次启动自动迁移并备份为 `panels.json.bak`、schema 版本与损坏隔离恢复、防抖写入与重启恢复；
 - 由 `logo.jpg` 生成的多尺寸透明程序图标（`keydeck.ico`）及窗口 / 托盘应用图标；

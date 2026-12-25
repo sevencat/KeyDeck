@@ -81,6 +81,27 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Layout_LegacyDefaultRatio_MigratesToWiderLeftPaneAndKeepsCustomRatio()
+    {
+        Assert.Equal(380d / 820d, LayoutConfig.DefaultSplitRatio, 12);
+
+        var legacy = new AppConfig
+        {
+            Layout = new LayoutConfig { SplitRatio = LayoutConfig.LegacyDefaultSplitRatio },
+        };
+        legacy.Normalize();
+        Assert.Equal(LayoutConfig.DefaultSplitRatio, legacy.Layout.SplitRatio);
+
+        var custom = new AppConfig
+        {
+            Layout = new LayoutConfig { SplitRatio = 0.45 },
+        };
+        custom.Normalize();
+        Assert.Equal(0.45, custom.Layout.SplitRatio);
+        Assert.Equal(LayoutConfig.DefaultSplitRatio, new LayoutConfig().SplitRatio);
+    }
+
+    [Fact]
     public void Load_MissingFile_ReturnsFullDefaults()
     {
         using var store = new ConfigStore(_directory);

@@ -254,30 +254,38 @@ internal static class ScriptManagerStyles
         }
 
         .script-source-wrap {
-            display: flex;
+            display: block;
             flex: 1;
             min-height: 0;
             min-width: 0;
-        }
-
-        .script-source {
-            display: block;
-            flex: 1;
-            width: 100%;
-            min-width: 0;
-            min-height: 120px;
-            height: 100%;
-            padding: 0;
             border: 1px solid rgba(255, 255, 255, 0.14) !important;
             border-radius: 8px !important;
             background-color: rgba(12, 14, 20, 0.72) !important;
             box-sizing: border-box;
         }
 
+        .script-source-wrap:focus-within {
+            border-color: rgba(120, 166, 255, 0.9) !important;
+            background-color: rgba(12, 14, 20, 0.90) !important;
+            outline: none !important;
+        }
+
+        .script-source {
+            display: block;
+            width: 100%;
+            min-width: 0;
+            min-height: 0;
+            padding: 0;
+            border: 0 !important;
+            border-radius: 0;
+            background-color: transparent !important;
+            box-sizing: border-box;
+        }
+
         .script-source > [part="input"] {
             display: block;
             width: 100%;
-            height: 100%;
+            height: auto;
             min-width: 0;
             min-height: 0;
             padding: 8px 10px;
@@ -290,12 +298,6 @@ internal static class ScriptManagerStyles
             line-height: 1.5;
             outline: none !important;
             box-sizing: border-box;
-        }
-
-        .script-source:focus-within {
-            border-color: rgba(120, 166, 255, 0.9) !important;
-            background-color: rgba(12, 14, 20, 0.90) !important;
-            outline: none !important;
         }
 
         .script-source > [part="input"]::placeholder {

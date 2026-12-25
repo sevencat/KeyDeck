@@ -76,31 +76,37 @@ internal static class KeyDeckStyles
         }
 
         .pin-toggle {
-            padding: 2px 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            padding: 0;
             border: 1px solid rgba(255, 255, 255, 0.12);
             border-radius: 6px;
             background-color: rgba(255, 255, 255, 0.04);
             color: #9aa4b8;
             font-size: 11px;
+            box-sizing: border-box;
+            flex-shrink: 0;
         }
 
         .pin-toggle:hover {
             background-color: rgba(255, 255, 255, 0.09);
+            color: #dfe5f2;
         }
 
         .pin-toggle.is-active {
             border-color: rgba(126, 166, 255, 0.55);
             background-color: rgba(94, 140, 255, 0.34);
-        }
-
-        .pin-toggle-text {
-            color: inherit;
-            font-size: 11px;
-        }
-
-        .pin-toggle.is-active .pin-toggle-text {
             color: #ffffff;
-            font-weight: 600;
+        }
+
+        .pin-toggle-icon {
+            font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+            font-size: 13px;
+            line-height: 1;
+            color: inherit;
         }
 
         .hotkey-badge {

@@ -27,7 +27,11 @@ public sealed class LayoutModeJsonConverter : JsonConverter<LayoutMode>
 
 public sealed class LayoutConfig
 {
-    public const double DefaultSplitRatio = 340d / (340d + 480d);
+    /// <summary>旧版默认比例（搜索区 340 : 面板区 480），加载配置时自动迁移到新的默认比例。</summary>
+    public const double LegacyDefaultSplitRatio = 340d / (340d + 480d);
+
+    /// <summary>默认比例（搜索区 380 : 面板区 440），比旧版略微加宽左侧搜索区。</summary>
+    public const double DefaultSplitRatio = 380d / (380d + 440d);
 
     public LayoutMode Mode { get; set; } = LayoutMode.LeftRight;
 
@@ -46,7 +50,14 @@ public sealed class AppConfig
 
     public void Normalize()
     {
-        if (Layout is null) Layout = new LayoutConfig();
+        if (Layout is null)
+        {
+            Layout = new LayoutConfig();
+        }
+        else if (Math.Abs(Layout.SplitRatio - LayoutConfig.LegacyDefaultSplitRatio) < 1e-9)
+        {
+            Layout.SplitRatio = LayoutConfig.DefaultSplitRatio;
+        }
         if (Panel is null) Panel = new PanelConfig();
         Panel.Normalize();
     }

@@ -13,6 +13,7 @@ using KeyDeck.Scripts;
 using KeyDeck.Storage;
 using KeyDeck.Storage.Records;
 using KeyDeck.UI;
+using KeyDeck.UI.About;
 using KeyDeck.UI.Ai;
 using KeyDeck.UI.ScriptUi;
 using KeyDeck.UI.Scripts;
@@ -35,6 +36,7 @@ public sealed class KeyDeckApp : Application
     MainView? _view;
     FeatureRegistry? _features;
     SettingsWindow? _settingsWindow;
+    AboutWindow? _aboutWindow;
     CLaunchImportWindow? _cLaunchImportWindow;
     ScriptManagerWindow? _scriptManagerWindow;
     AiSettingsService? _aiSettings;
@@ -89,6 +91,7 @@ public sealed class KeyDeckApp : Application
             PinnedChanged = OnPinnedChanged,
             OpenSettingsRequested = OpenSettingsFromLauncher,
             OpenScriptManagerRequested = OpenScriptManagerFromLauncher,
+            OpenAboutRequested = OpenAboutFromLauncher,
         };
         _view.SaveRequested = config => _configSaver.Schedule(config);
         _window = new Window(CreateWindowOptions())
@@ -157,6 +160,8 @@ public sealed class KeyDeckApp : Application
         _aiSettings = null;
         _settingsWindow?.Close();
         _settingsWindow = null;
+        _aboutWindow?.Close();
+        _aboutWindow = null;
         _cLaunchImportWindow?.Close();
         _cLaunchImportWindow = null;
         _scriptManagerWindow?.Close();
@@ -307,6 +312,25 @@ public sealed class KeyDeckApp : Application
     {
         HideWindow();
         OpenScriptManager();
+    }
+
+    void OpenAboutFromLauncher()
+    {
+        HideWindow();
+        OpenAbout();
+    }
+
+    void OpenAbout()
+    {
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(OpenAbout);
+            return;
+        }
+
+        if (_aboutWindow is null || _aboutWindow.IsClosed)
+            _aboutWindow = new AboutWindow(_appIcon);
+        _aboutWindow.Show();
     }
 
     void OpenSettings()
