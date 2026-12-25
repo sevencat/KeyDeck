@@ -212,7 +212,8 @@ internal static class ScriptManagerStyles
             font-weight: 600;
         }
 
-        .script-filename {
+        .script-filename,
+        .script-args {
             display: block;
             width: 100%;
             min-width: 0;
@@ -224,7 +225,8 @@ internal static class ScriptManagerStyles
             box-sizing: border-box;
         }
 
-        .script-filename > [part="input"] {
+        .script-filename > [part="input"],
+        .script-args > [part="input"] {
             display: block;
             width: 100%;
             min-width: 0;
@@ -239,13 +241,15 @@ internal static class ScriptManagerStyles
             box-sizing: border-box;
         }
 
-        .script-filename:focus-within {
+        .script-filename:focus-within,
+        .script-args:focus-within {
             border-color: rgba(120, 166, 255, 0.9) !important;
             background-color: rgba(255, 255, 255, 0.10) !important;
             outline: none !important;
         }
 
-        .script-filename > [part="input"]::placeholder {
+        .script-filename > [part="input"]::placeholder,
+        .script-args > [part="input"]::placeholder {
             color: #8e97ab;
         }
 
@@ -325,6 +329,18 @@ internal static class ScriptManagerStyles
             color: #f2f4f8;
             font-size: 12px;
             line-height: 1.5;
+        }
+
+        .script-rename-row {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .script-rename-row .script-filename {
+            flex: 1;
         }
 
         .script-actions {

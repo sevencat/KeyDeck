@@ -21,4 +21,7 @@ public sealed class ScriptOptions
 
     /// <summary>Optional input host for Send/Click/MouseMove; defaults to Win32 SendInput.</summary>
     public IScriptInputHost? Input { get; init; }
+
+    /// <summary>Command-line arguments exposed to scripts as the 1-based <c>A_Args</c> array.</summary>
+    public IReadOnlyList<string> Args { get; init; } = [];
 }

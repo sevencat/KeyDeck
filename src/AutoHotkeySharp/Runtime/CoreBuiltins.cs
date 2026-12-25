@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AHK.Values;
 
@@ -10,6 +11,7 @@ internal static class CoreBuiltins
         var registry = new BuiltinFunctionRegistry();
         RegisterCoreFunctions(registry);
         P1PureBuiltins.Register(registry);
+        BufferBuiltins.Register(registry);
         AutomationBuiltins.Register(registry);
         ScriptGuiBuiltins.Register(registry);
         return registry;
@@ -45,6 +47,7 @@ internal static class CoreBuiltins
         registry.Register("Mod", (_, args) => Mod(args), 2, 2);
         registry.Register("Chr", (_, args) => Chr(args[0]), 1, 1);
         registry.Register("Ord", (_, args) => Ord(args[0]), 1, 1);
+        registry.Register("Format", (_, args) => Format(args), 1, int.MaxValue);
 
         registry.Register("Func", (context, args) =>
         {
@@ -251,5 +254,322 @@ internal static class CoreBuiltins
         if (text.Length == 0)
             return 0;
         return char.ConvertToUtf32(text, 0);
+    }
+
+    static string Format(object?[] args)
+    {
+        string format = AhkValueOps.ToStringValue(args[0]);
+        var builder = new StringBuilder(format.Length + 16);
+        int nextIndex = 1;
+
+        for (int i = 0; i < format.Length; i++)
+        {
+            char ch = format[i];
+            if (ch == '{')
+            {
+                if (i + 1 < format.Length && format[i + 1] == '{')
+                {
+                    builder.Append('{');
+                    i++;
+                    continue;
+                }
+
+                int close = format.IndexOf('}', i + 1);
+                if (close < 0)
+                    throw new AhkException("Invalid format string: missing closing '}'.");
+
+                string placeholder = format[(i + 1)..close];
+                string indexText = placeholder;
+                string? formatSpec = null;
+                int colon = placeholder.IndexOf(':');
+                if (colon >= 0)
+                {
+                    indexText = placeholder[..colon];
+                    formatSpec = placeholder[(colon + 1)..];
+                }
+
+                int argumentIndex;
+                if (indexText.Length == 0)
+                {
+                    argumentIndex = nextIndex;
+                }
+                else if (!int.TryParse(indexText, NumberStyles.None, CultureInfo.InvariantCulture, out argumentIndex) ||
+                         argumentIndex < 1)
+                {
+                    throw new AhkException($"Invalid format argument index \"{indexText}\".");
+                }
+
+                if (argumentIndex >= args.Length)
+                    throw new AhkException($"Format argument index {argumentIndex} is out of range.");
+
+                nextIndex = argumentIndex + 1;
+                builder.Append(FormatValue(args[argumentIndex], formatSpec));
+                i = close;
+                continue;
+            }
+
+            if (ch == '}')
+            {
+                if (i + 1 < format.Length && format[i + 1] == '}')
+                {
+                    builder.Append('}');
+                    i++;
+                    continue;
+                }
+                throw new AhkException("Invalid format string: unmatched '}'.");
+            }
+
+            builder.Append(ch);
+        }
+
+        return builder.ToString();
+    }
+
+    static string FormatValue(object? value, string? formatSpec)
+    {
+        if (string.IsNullOrEmpty(formatSpec))
+            return AhkValueOps.ToDisplayString(value);
+
+        FormatSpec spec = ParseFormatSpec(formatSpec);
+        return value switch
+        {
+            long integer => FormatInteger(integer, spec),
+            double floating => FormatDouble(floating, spec),
+            string text => FormatString(text, spec),
+            _ => FormatString(AhkValueOps.ToDisplayString(value), spec),
+        };
+    }
+
+    readonly struct FormatSpec
+    {
+        public bool LeftAlign { get; init; }
+        public bool Plus { get; init; }
+        public bool Space { get; init; }
+        public bool Alternate { get; init; }
+        public bool ZeroPad { get; init; }
+        public int Width { get; init; }
+        public int Precision { get; init; }
+        public char Type { get; init; }
+    }
+
+    static FormatSpec ParseFormatSpec(string spec)
+    {
+        int i = 0;
+        bool leftAlign = false;
+        bool plus = false;
+        bool space = false;
+        bool alternate = false;
+        bool zeroPad = false;
+
+        while (i < spec.Length)
+        {
+            switch (spec[i])
+            {
+                case '-': leftAlign = true; i++; continue;
+                case '+': plus = true; i++; continue;
+                case ' ': space = true; i++; continue;
+                case '#': alternate = true; i++; continue;
+                case '0': zeroPad = true; i++; continue;
+            }
+            break;
+        }
+
+        int width = 0;
+        while (i < spec.Length && char.IsAsciiDigit(spec[i]))
+        {
+            width = width * 10 + (spec[i] - '0');
+            i++;
+        }
+
+        int precision = -1;
+        if (i < spec.Length && spec[i] == '.')
+        {
+            i++;
+            precision = 0;
+            while (i < spec.Length && char.IsAsciiDigit(spec[i]))
+            {
+                precision = precision * 10 + (spec[i] - '0');
+                i++;
+            }
+        }
+
+        char type = '\0';
+        if (i < spec.Length)
+            type = spec[i++];
+        if (i != spec.Length)
+            throw new AhkException($"Invalid format specifier \"{spec}\".");
+
+        return new FormatSpec
+        {
+            LeftAlign = leftAlign,
+            Plus = plus,
+            Space = space,
+            Alternate = alternate,
+            ZeroPad = zeroPad,
+            Width = width,
+            Precision = precision,
+            Type = type,
+        };
+    }
+
+    static string FormatInteger(long value, in FormatSpec spec)
+    {
+        char type = spec.Type == '\0' ? 'd' : spec.Type;
+        if (type is 'i' or 'I' or 'D')
+            type = 'd';
+        else if (type == 'U')
+            type = 'u';
+
+        bool precisionGiven = spec.Precision >= 0;
+        switch (type)
+        {
+            case 'd':
+            {
+                bool negative = value < 0;
+                ulong magnitude = negative
+                    ? (ulong)(-(value + 1)) + 1
+                    : (ulong)value;
+                string digits = magnitude == 0 && spec.Precision == 0
+                    ? string.Empty
+                    : magnitude.ToString(CultureInfo.InvariantCulture);
+                if (precisionGiven && spec.Precision > digits.Length)
+                    digits = digits.PadLeft(spec.Precision, '0');
+                string prefix = negative ? "-" : spec.Plus ? "+" : spec.Space ? " " : string.Empty;
+                return ApplyPadding(spec, prefix, digits, allowZeroPad: !precisionGiven);
+            }
+
+            case 'u':
+            {
+                ulong magnitude = unchecked((ulong)value);
+                string digits = magnitude == 0 && spec.Precision == 0
+                    ? string.Empty
+                    : magnitude.ToString(CultureInfo.InvariantCulture);
+                if (precisionGiven && spec.Precision > digits.Length)
+                    digits = digits.PadLeft(spec.Precision, '0');
+                return ApplyPadding(spec, string.Empty, digits, allowZeroPad: !precisionGiven);
+            }
+
+            case 'x':
+            case 'X':
+            {
+                ulong magnitude = unchecked((ulong)value);
+                string digits = magnitude == 0 && spec.Precision == 0
+                    ? string.Empty
+                    : magnitude.ToString(type == 'x' ? "x" : "X", CultureInfo.InvariantCulture);
+                if (precisionGiven && spec.Precision > digits.Length)
+                    digits = digits.PadLeft(spec.Precision, '0');
+                string prefix = spec.Alternate && magnitude != 0
+                    ? (type == 'x' ? "0x" : "0X")
+                    : string.Empty;
+                return ApplyPadding(spec, prefix, digits, allowZeroPad: !precisionGiven);
+            }
+
+            case 'o':
+            {
+                ulong magnitude = unchecked((ulong)value);
+                string digits = magnitude == 0 && spec.Precision == 0
+                    ? string.Empty
+                    : ToOctal(magnitude);
+                if (precisionGiven && spec.Precision > digits.Length)
+                    digits = digits.PadLeft(spec.Precision, '0');
+                string prefix = spec.Alternate && !digits.StartsWith('0') ? "0" : string.Empty;
+                return ApplyPadding(spec, prefix, digits, allowZeroPad: !precisionGiven);
+            }
+
+            case 'c':
+                return ApplyPadding(spec, string.Empty, ((char)value).ToString(), allowZeroPad: false);
+
+            case 's':
+            case 'S':
+                return FormatString(AhkValueOps.ToStringValue(value), spec);
+
+            default:
+                throw new AhkException($"Invalid format type \"{type}\".");
+        }
+    }
+
+    static string FormatDouble(double value, in FormatSpec spec)
+    {
+        char type = spec.Type == '\0' ? 'g' : spec.Type;
+        if (type is 's' or 'S')
+            return FormatString(AhkValueOps.ToStringValue(value), spec);
+        if (type is 'd' or 'i' or 'I' or 'D' or 'u' or 'U' or 'x' or 'X' or 'o')
+            return FormatInteger((long)Math.Truncate(value), spec);
+
+        int precision = spec.Precision >= 0 ? spec.Precision : 6;
+        string text;
+        switch (type)
+        {
+            case 'f':
+            case 'F':
+                text = value.ToString("F" + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                break;
+            case 'e':
+            case 'E':
+                text = value.ToString((type == 'e' ? "e" : "E") + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                break;
+            case 'g':
+            case 'G':
+                if (precision == 0)
+                    precision = 1;
+                text = value.ToString((type == 'g' ? "g" : "G") + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                break;
+            default:
+                throw new AhkException($"Invalid format type \"{type}\".");
+        }
+
+        string prefix = string.Empty;
+        if (text.StartsWith('-'))
+        {
+            prefix = "-";
+            text = text[1..];
+        }
+        else if (spec.Plus)
+        {
+            prefix = "+";
+        }
+        else if (spec.Space)
+        {
+            prefix = " ";
+        }
+        return ApplyPadding(spec, prefix, text, allowZeroPad: true);
+    }
+
+    static string FormatString(string text, in FormatSpec spec)
+    {
+        char type = spec.Type == '\0' ? 's' : spec.Type;
+        if (type is not ('s' or 'S'))
+            throw new AhkException($"Invalid format type \"{spec.Type}\" for a String.");
+        if (spec.Precision >= 0 && text.Length > spec.Precision)
+            text = text[..spec.Precision];
+        return ApplyPadding(spec, string.Empty, text, allowZeroPad: false);
+    }
+
+    static string ApplyPadding(in FormatSpec spec, string prefix, string body, bool allowZeroPad)
+    {
+        int total = prefix.Length + body.Length;
+        if (spec.Width <= total)
+            return prefix + body;
+
+        int padding = spec.Width - total;
+        if (spec.LeftAlign)
+            return prefix + body + new string(' ', padding);
+        if (spec.ZeroPad && allowZeroPad)
+            return prefix + new string('0', padding) + body;
+        return new string(' ', padding) + prefix + body;
+    }
+
+    static string ToOctal(ulong value)
+    {
+        if (value == 0)
+            return "0";
+        Span<char> buffer = stackalloc char[22];
+        int pos = buffer.Length;
+        while (value != 0)
+        {
+            buffer[--pos] = (char)('0' + (int)(value & 7));
+            value >>= 3;
+        }
+        return new string(buffer[pos..]);
     }
 }

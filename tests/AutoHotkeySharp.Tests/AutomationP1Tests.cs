@@ -393,18 +393,28 @@ public sealed class AutomationP1Tests
     }
 
     [Fact]
-    public void InputBox_UsesUiHostAndReturnsEmptyWithoutHost()
+    public void InputBox_ReturnsResultObjectWithValueAndCancelWithoutHost()
     {
         var ui = new P1UiHost { InputResult = "typed-value" };
         var options = new ScriptOptions { Ui = ui };
-        Assert.Equal("typed-value", ScriptTest.RunString("return InputBox(\"Prompt\", \"Title\", \"Password\", \"dflt\")", options));
+        string result = ScriptTest.RunString(
+            "return InputBox(\"Prompt\", \"Title\", \"Password\", \"dflt\").Result . \"|\" . InputBox(\"Prompt\", \"Title\", \"Password\", \"dflt\").Value",
+            options);
+        Assert.Equal("OK|typed-value", result);
         Assert.NotNull(ui.LastInputBox);
         Assert.Equal("Prompt", ui.LastInputBox!.Prompt);
         Assert.Equal("Title", ui.LastInputBox.Title);
         Assert.Equal("Password", ui.LastInputBox.Options);
         Assert.Equal("dflt", ui.LastInputBox.DefaultValue);
 
-        Assert.Equal(string.Empty, ScriptTest.RunString("return InputBox(\"Prompt\")"));
+        var cancelled = new P1UiHost { InputResult = null };
+        string cancelResult = ScriptTest.RunString(
+            "return InputBox(\"Prompt\").Result . \"|\" . InputBox(\"Prompt\").Value",
+            new ScriptOptions { Ui = cancelled });
+        Assert.Equal("Cancel|", cancelResult);
+
+        string noHost = ScriptTest.RunString("return InputBox(\"Prompt\").Result . \"|\" . InputBox(\"Prompt\").Value");
+        Assert.Equal("Cancel|", noHost);
     }
 
     // ---------- Pure functions: regex / string / math / time ----------

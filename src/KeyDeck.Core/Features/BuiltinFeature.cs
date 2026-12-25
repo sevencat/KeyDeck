@@ -28,11 +28,16 @@ public sealed class BuiltinFeature
 
 public sealed class FeatureActivationContext
 {
-    public FeatureActivationContext(BuiltinFeature feature, FunctionGroup? group, CancellationToken cancellationToken = default)
+    public FeatureActivationContext(
+        BuiltinFeature feature,
+        FunctionGroup? group,
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<string>? arguments = null)
     {
         Feature = feature ?? throw new ArgumentNullException(nameof(feature));
         Group = group;
         CancellationToken = cancellationToken;
+        Arguments = arguments ?? [];
     }
 
     public BuiltinFeature Feature { get; }
@@ -40,4 +45,7 @@ public sealed class FeatureActivationContext
     public FunctionGroup? Group { get; }
 
     public CancellationToken CancellationToken { get; }
+
+    /// <summary>Trailing launcher arguments (e.g. <c>gs 测试</c> passes "测试" to the script's A_Args).</summary>
+    public IReadOnlyList<string> Arguments { get; }
 }

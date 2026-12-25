@@ -163,6 +163,68 @@ public sealed class ScriptManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteAsync_RunsEditorSourceWithArgumentsAndValidates()
+    {
+        using var database = new KeyDeckDatabase(_databaseDirectory);
+        (_, FeatureRegistry registry, ScriptCatalog catalog, ScriptManager manager) = Create(database);
+
+        AHK.ScriptResult result = await manager.ExecuteAsync("return A_Args.Length . \"|\" . A_Args[1]", ["测试", "two"]);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("2|测试", Convert.ToString(result.ReturnValue));
+
+        AHK.ScriptResult noArgs = await manager.ExecuteAsync("return \"[\" . A_Args.Length . \"]\"");
+        Assert.Equal("[0]", Convert.ToString(noArgs.ReturnValue));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.ExecuteAsync("   "));
+        await Assert.ThrowsAsync<InvalidDataException>(() => manager.ExecuteAsync("if ("));
+
+        ScriptRecord script = manager.Save(null, "gs", "return A_Args.Length . \":\" . A_Args[1]");
+        Assert.Equal("1:测试", Convert.ToString((await catalog.ExecuteAsync(script.Id, ["测试"])).ReturnValue));
+        Assert.Equal("0:", Convert.ToString((await catalog.ExecuteAsync(script.Id)).ReturnValue));
+        Assert.True(await registry.ActivateAsync(script.Id, ["测试"]));
+    }
+
+    [Fact]
+    public async Task Rename_MovesFileKeepsIdDataAndRefreshesSearch()
+    {
+        using var database = new KeyDeckDatabase(_databaseDirectory);
+        (_, FeatureRegistry registry, ScriptCatalog catalog, ScriptManager manager) = Create(database);
+
+        ScriptRecord script = manager.Save(
+            null,
+            "googlesearch",
+            "; Google 快捷搜索\nreturn A_Args.Length . \":\" . A_Args[1]");
+        database.ScriptData.SetJson(script.Id, "marker", "\"kept\"");
+
+        ScriptRecord renamed = manager.Rename(script.Id, "gs");
+
+        Assert.Equal(script.Id, renamed.Id);
+        Assert.Equal("gs", renamed.Name);
+        Assert.Equal("gs.ahk", renamed.FileName);
+        Assert.Equal(script.Source, renamed.Source);
+        Assert.False(File.Exists(Path.Combine(manager.ScriptsDirectory, "googlesearch.ahk")));
+        Assert.True(File.Exists(Path.Combine(manager.ScriptsDirectory, "gs.ahk")));
+        Assert.Equal("\"kept\"", database.ScriptData.GetJson(script.Id, "marker"));
+        Assert.Equal("1:测试", Convert.ToString((await catalog.ExecuteAsync(script.Id, ["测试"])).ReturnValue));
+
+        IReadOnlyList<BuiltinFeature> features = registry.GetEnabledSearchFeatures();
+        Assert.Empty(UnifiedSearch.Search([], features, "googlesearch", registry.GetGroupName));
+        SearchResultItem hit = Assert.Single(
+            UnifiedSearch.Search([], features, "gs", registry.GetGroupName),
+            item => item.ItemId == script.Id);
+        Assert.Equal(SearchResultKind.Script, hit.Kind);
+        Assert.True(SearchQueryParser.TryExtractScriptArguments("gs 测试", features, out string head, out IReadOnlyList<string> args));
+        Assert.Equal("gs", head);
+        Assert.Equal(["测试"], args);
+
+        Assert.Throws<InvalidOperationException>(() => manager.Rename(ScriptCatalog.ClearRecycleBinId, "renamed"));
+        Assert.Throws<ArgumentException>(() => manager.Rename(script.Id, null!));
+        Assert.Throws<ArgumentException>(() => manager.Rename(script.Id, "CON"));
+        manager.Save(null, "other", "return 1");
+        Assert.Throws<InvalidOperationException>(() => manager.Rename(script.Id, "other.ahk"));
+    }
+
+    [Fact]
     public async Task Refresh_PicksUpExternalFileEditsAndNewScripts()
     {
         using var database = new KeyDeckDatabase(_databaseDirectory);

@@ -93,31 +93,37 @@ internal static class ScriptUiStyles
             display: block;
             width: 100%;
             min-width: 0;
-        }
-
-        .script-input input {
-            display: block;
-            width: 100%;
             height: 34px;
-            min-width: 0;
-            padding: 0 10px;
+            padding: 0;
             border: 1px solid rgba(255, 255, 255, 0.14) !important;
             border-radius: 7px !important;
             background-color: rgba(255, 255, 255, 0.07) !important;
+            box-sizing: border-box;
+        }
+
+        .script-input > [part="input"] {
+            display: block;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 0;
+            padding: 0 10px;
+            border: 0 !important;
+            border-radius: 0;
+            background-color: transparent !important;
             color: #f5f7fb !important;
             font-size: 13px;
             outline: none !important;
             box-sizing: border-box;
         }
 
-        .script-input input:focus,
-        .script-input input:focus-visible {
+        .script-input:focus-within {
             border-color: rgba(120, 166, 255, 0.9) !important;
             background-color: rgba(255, 255, 255, 0.10) !important;
             outline: none !important;
         }
 
-        .script-input input::placeholder {
+        .script-input > [part="input"]::placeholder {
             color: #8e97ab;
         }
 
@@ -272,33 +278,42 @@ internal static class ScriptUiStyles
             display: block;
             width: 100%;
             min-width: 0;
-        }
-
-        .script-gui-edit input,
-        .script-gui-edit textarea {
-            display: block;
-            width: 100%;
-            min-height: 32px;
-            min-width: 0;
-            padding: 0 10px;
+            min-height: 34px;
+            padding: 0;
             border: 1px solid rgba(255, 255, 255, 0.14) !important;
             border-radius: 7px !important;
             background-color: rgba(255, 255, 255, 0.07) !important;
+            box-sizing: border-box;
+        }
+
+        .script-gui-edit > [part="input"] {
+            display: block;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 32px;
+            padding: 0 10px;
+            border: 0 !important;
+            border-radius: 0;
+            background-color: transparent !important;
             color: #f5f7fb !important;
             font-size: 13px;
             outline: none !important;
             box-sizing: border-box;
         }
 
-        .script-gui-edit.is-multiline textarea {
-            height: 100%;
+        .script-gui-edit.is-multiline {
+            min-height: 80px;
+        }
+
+        .script-gui-edit.is-multiline > [part="input"] {
             padding: 8px 10px;
         }
 
-        .script-gui-edit input:focus,
-        .script-gui-edit textarea:focus {
+        .script-gui-edit:focus-within {
             border-color: rgba(120, 166, 255, 0.9) !important;
             background-color: rgba(255, 255, 255, 0.10) !important;
+            outline: none !important;
         }
 
         .script-gui-button {

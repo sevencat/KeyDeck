@@ -1,5 +1,9 @@
+using System.Globalization;
+using AHK;
 using AwAUI.Controls;
+using AwAUI.Threading;
 using AwAUI.UI;
+using KeyDeck.Core.Search;
 using KeyDeck.Storage.Records;
 
 namespace KeyDeck.UI.Scripts;
@@ -16,6 +20,9 @@ public sealed class ScriptManagerView : Component
     readonly Func<IReadOnlyList<ScriptRecord>> _reload;
     readonly Func<string?>? _openFolder;
     readonly string _scriptsDirectory;
+    readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<ScriptResult>>? _execute;
+    readonly Func<string, string, ScriptRecord>? _rename;
+    readonly IDispatcher? _dispatcher;
     readonly State<int> _revision = new(0);
     readonly State<string?> _message = new((string?)null);
     readonly State<string> _messageTone = new("info");
@@ -23,8 +30,12 @@ public sealed class ScriptManagerView : Component
     List<ScriptRecord> _scripts;
     string? _selectedId;
     bool _creating;
+    bool _executing;
+    bool _renaming;
     string _editFileName = string.Empty;
     string _editSource = string.Empty;
+    string _editArgs = string.Empty;
+    string _renameFileName = string.Empty;
     string? _confirmDeleteId;
     bool _closed;
 
@@ -34,7 +45,10 @@ public sealed class ScriptManagerView : Component
         Func<string, bool> delete,
         Func<IReadOnlyList<ScriptRecord>> reload,
         Func<string?>? openFolder,
-        string scriptsDirectory)
+        string scriptsDirectory,
+        Func<string, IReadOnlyList<string>, CancellationToken, Task<ScriptResult>>? execute = null,
+        Func<string, string, ScriptRecord>? rename = null,
+        IDispatcher? dispatcher = null)
     {
         _list = list ?? throw new ArgumentNullException(nameof(list));
         _save = save ?? throw new ArgumentNullException(nameof(save));
@@ -42,6 +56,9 @@ public sealed class ScriptManagerView : Component
         _reload = reload ?? throw new ArgumentNullException(nameof(reload));
         _openFolder = openFolder;
         _scriptsDirectory = scriptsDirectory ?? string.Empty;
+        _execute = execute;
+        _rename = rename;
+        _dispatcher = dispatcher;
         _scripts = _list().ToList();
         if (_scripts.Count > 0)
         {
@@ -207,6 +224,34 @@ public sealed class ScriptManagerView : Component
             ],
         });
 
+        if (_renaming && !_creating && selected is { IsBuiltin: false } && _rename is not null)
+        {
+            editor.Children.Add(new Div
+            {
+                Class = "script-field",
+                Children =
+                [
+                    new Text("重命名（新文件名，省略扩展名时自动补 .ahk）") { Class = "script-label" },
+                    new Div
+                    {
+                        Class = "script-rename-row",
+                        Children =
+                        [
+                            new TextBox
+                            {
+                                Class = "script-filename",
+                                Text = _renameFileName,
+                                Watermark = "例如 gs.ahk",
+                                TextChanged = value => _renameFileName = value ?? string.Empty,
+                            },
+                            BuildButton("确认重命名", "script-btn is-primary", ConfirmRename),
+                            BuildButton("取消", "script-btn", CancelRename),
+                        ],
+                    },
+                ],
+            });
+        }
+
         var sourceBox = new TextBox
         {
             Class = "script-source",
@@ -230,10 +275,37 @@ public sealed class ScriptManagerView : Component
             ],
         });
 
+        editor.Children.Add(new Div
+        {
+            Class = "script-field",
+            Children =
+            [
+                new Text("执行参数（可选，空格分隔并传给 A_Args）") { Class = "script-label" },
+                new TextBox
+                {
+                    Class = "script-args",
+                    Text = _editArgs,
+                    IsReadOnly = readOnly,
+                    Watermark = readOnly ? string.Empty : "例如 测试 或 \"hello world\"",
+                    TextChanged = value => _editArgs = value ?? string.Empty,
+                },
+            ],
+        });
+
         bool confirmingDelete = !_creating && selected is not null
             && _confirmDeleteId is not null
             && string.Equals(_confirmDeleteId, selected.Id, StringComparison.Ordinal);
         var actions = new NodeList();
+        if (_execute is not null)
+        {
+            actions.Add(BuildButton(
+                _executing ? "执行中…" : "执行",
+                "script-btn",
+                () => _ = ExecuteCurrentAsync(),
+                enabled: !readOnly && !_executing));
+        }
+        if (_rename is not null && !_creating && selected is { IsBuiltin: false })
+            actions.Add(BuildButton(_renaming ? "取消重命名" : "重命名", "script-btn", ToggleRename));
         if (!_creating && selected is { IsBuiltin: false })
             actions.Add(BuildButton("还原", "script-btn", ResetEditor));
         actions.Add(BuildButton(
@@ -242,7 +314,7 @@ public sealed class ScriptManagerView : Component
             DeleteCurrent,
             enabled: !_creating && selected is { IsBuiltin: false }));
         actions.Add(BuildButton(
-            _creating ? "创建脚本" : "保存",
+            "保存",
             "script-btn is-primary",
             SaveCurrent,
             enabled: !readOnly));
@@ -282,6 +354,7 @@ public sealed class ScriptManagerView : Component
     {
         _selectedId = record.Id;
         _creating = false;
+        _renaming = false;
         _confirmDeleteId = null;
         _editFileName = record.FileName;
         _editSource = record.Source;
@@ -295,6 +368,7 @@ public sealed class ScriptManagerView : Component
         if (record is null)
             return;
         LoadEditor(record);
+        _editArgs = string.Empty;
         _message.Value = null;
         _messageTone.Value = "info";
         _revision.Value++;
@@ -305,10 +379,12 @@ public sealed class ScriptManagerView : Component
         if (_closed)
             return;
         _creating = true;
+        _renaming = false;
         _selectedId = null;
         _confirmDeleteId = null;
         _editFileName = string.Empty;
         _editSource = string.Empty;
+        _editArgs = string.Empty;
         _message.Value = null;
         _messageTone.Value = "info";
         _revision.Value++;
@@ -322,9 +398,137 @@ public sealed class ScriptManagerView : Component
         if (record is null)
             return;
         LoadEditor(record);
+        _editArgs = string.Empty;
         _message.Value = null;
         _messageTone.Value = "info";
         _revision.Value++;
+    }
+
+    void ToggleRename()
+    {
+        if (_closed || _creating || _selectedId is null || _rename is null)
+            return;
+        ScriptRecord? record = FindRecord(_selectedId);
+        if (record is null || record.IsBuiltin)
+            return;
+        if (_renaming)
+        {
+            _renaming = false;
+            _revision.Value++;
+            return;
+        }
+        _renaming = true;
+        _renameFileName = record.FileName;
+        _revision.Value++;
+    }
+
+    void CancelRename()
+    {
+        if (_closed || !_renaming)
+            return;
+        _renaming = false;
+        _revision.Value++;
+    }
+
+    void ConfirmRename()
+    {
+        if (_closed || _creating || _selectedId is null || _rename is null)
+            return;
+        ScriptRecord? selected = FindRecord(_selectedId);
+        if (selected is null)
+            return;
+        if (selected.IsBuiltin)
+        {
+            SetMessage("内置脚本不可重命名。", "error");
+            return;
+        }
+        string newFileName = _renameFileName.Trim();
+        if (newFileName.Length == 0)
+        {
+            SetMessage("请输入新的脚本文件名。", "error");
+            return;
+        }
+        try
+        {
+            ScriptRecord renamed = _rename(selected.Id, newFileName);
+            _scripts = _list().ToList();
+            _creating = false;
+            _renaming = false;
+            _confirmDeleteId = null;
+            _selectedId = renamed.Id;
+            _editFileName = renamed.FileName;
+            SetMessage(
+                $"已重命名脚本为「{DisplayName(renamed)}」（{renamed.FileName}），已同步到搜索与面板选择器。",
+                "success");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            SetMessage($"重命名失败：{ex.Message}", "error");
+        }
+    }
+
+    async Task ExecuteCurrentAsync()
+    {
+        if (_closed || _execute is null || _executing)
+            return;
+        if (!_creating && _selectedId is not null && FindRecord(_selectedId) is { IsBuiltin: true })
+        {
+            SetMessage("内置脚本不可执行测试。", "error");
+            return;
+        }
+        string source = _editSource;
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            SetMessage("请输入脚本内容后再执行。", "error");
+            return;
+        }
+
+        IReadOnlyList<string> args = SearchQueryParser.SplitArguments(_editArgs);
+        _executing = true;
+        SetMessage("正在执行脚本…", "info");
+        try
+        {
+            ScriptResult result = await _execute(source, args, CancellationToken.None).ConfigureAwait(false);
+            Post(() =>
+            {
+                _executing = false;
+                if (_closed)
+                    return;
+                SetMessage(FormatExecutionResult(result), result.ExitCode == 0 ? "success" : "warn");
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Post(() =>
+            {
+                _executing = false;
+                if (_closed)
+                    return;
+                SetMessage($"执行失败：{ex.Message}", "error");
+            });
+        }
+    }
+
+    static string FormatExecutionResult(ScriptResult result)
+    {
+        string elapsed = result.Elapsed.TotalMilliseconds.ToString("0.#", CultureInfo.InvariantCulture);
+        string returnValue = result.ReturnValue switch
+        {
+            null => "（空）",
+            string text => text.Length == 0 ? "（空字符串）" : text,
+            _ => Convert.ToString(result.ReturnValue, CultureInfo.InvariantCulture) ?? string.Empty,
+        };
+        if (returnValue.Length > 240)
+            returnValue = returnValue[..240] + "…";
+        return $"执行完成：退出码 {result.ExitCode}，耗时 {elapsed} ms，返回值：{returnValue}";
+    }
+
+    void Post(Action action)
+    {
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+            dispatcher.Post(action);
+        else
+            action();
     }
 
     void SaveCurrent()
@@ -403,6 +607,7 @@ public sealed class ScriptManagerView : Component
         {
             _scripts = _reload().ToList();
             _creating = false;
+            _renaming = false;
             _confirmDeleteId = null;
             ScriptRecord? selected = _selectedId is null ? null : FindRecord(_selectedId);
             if (selected is not null)

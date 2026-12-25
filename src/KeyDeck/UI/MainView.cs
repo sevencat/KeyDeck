@@ -33,6 +33,7 @@ public sealed class MainView : Component
     readonly CLaunchPanel _claunch;
 
     IReadOnlyList<SearchResultItem> _results = [];
+    IReadOnlyList<string> _resultArgs = [];
     int _topRow;
     char? _suppressInputChar;
 
@@ -82,6 +83,10 @@ public sealed class MainView : Component
 
     public Action<bool>? PinnedChanged { get; set; }
 
+    public Action? OpenSettingsRequested { get; set; }
+
+    public Action? OpenScriptManagerRequested { get; set; }
+
     public void ApplyConfig(AppConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -95,7 +100,7 @@ public sealed class MainView : Component
     public void SetApps(IReadOnlyList<AppEntry> apps)
     {
         ArgumentNullException.ThrowIfNull(apps);
-        _results = ComputeResults(_query.Value, apps);
+        _results = ComputeResults(_query.Value, apps, out _resultArgs);
         _topRow = 0;
         _selectedIndex.Value = 0;
         _apps.Value = apps;
@@ -105,7 +110,7 @@ public sealed class MainView : Component
 
     public void RefreshResults()
     {
-        _results = ComputeResults(_query.Value, _apps.Value);
+        _results = ComputeResults(_query.Value, _apps.Value, out _resultArgs);
         _topRow = 0;
         int selected = _results.Count == 0 ? 0 : Math.Clamp(_selectedIndex.Value, 0, _results.Count - 1);
         if (_selectedIndex.Value != selected)
@@ -159,20 +164,32 @@ public sealed class MainView : Component
                 Children =
                 [
                     new Text("KeyDeck") { Class = "brand" },
-                    new Div
-                    {
-                        Class = "brand-actions",
-                        Children =
-                        [
-                            new Div
-                            {
-                                Class = pinned ? "pin-toggle is-active" : "pin-toggle",
-                                OnClick = _ => TogglePinned(),
-                                Children = [new Text(pinned ? "已固定" : "固定") { Class = "pin-toggle-text" }],
-                            },
-                            new Text(_hotkeyLabel.Value) { Class = "hotkey-badge" },
-                        ],
-                    },
+                new Div
+                {
+                    Class = "brand-actions",
+                    Children =
+                    [
+                        new Div
+                        {
+                            Class = "pin-toggle",
+                            OnClick = _ => OpenScriptManagerRequested?.Invoke(),
+                            Children = [new Text("脚本编辑器") { Class = "pin-toggle-text" }],
+                        },
+                        new Div
+                        {
+                            Class = "pin-toggle",
+                            OnClick = _ => OpenSettingsRequested?.Invoke(),
+                            Children = [new Text("设置") { Class = "pin-toggle-text" }],
+                        },
+                        new Div
+                        {
+                            Class = pinned ? "pin-toggle is-active" : "pin-toggle",
+                            OnClick = _ => TogglePinned(),
+                            Children = [new Text(pinned ? "已固定" : "固定") { Class = "pin-toggle-text" }],
+                        },
+                        new Text(_hotkeyLabel.Value) { Class = "hotkey-badge" },
+                    ],
+                },
                 ],
             },
             new Div
@@ -342,7 +359,7 @@ public sealed class MainView : Component
             }
         }
 
-        _results = ComputeResults(query, _apps.Value);
+        _results = ComputeResults(query, _apps.Value, out _resultArgs);
         _topRow = 0;
         _selectedIndex.Value = 0;
         _errorMessage.Value = null;
@@ -451,7 +468,9 @@ public sealed class MainView : Component
             Task<bool> activation;
             try
             {
-                activation = _features.ActivateAsync(featureId);
+                activation = item.Kind == SearchResultKind.Script && _resultArgs.Count > 0
+                    ? _features.ActivateAsync(featureId, _resultArgs)
+                    : _features.ActivateAsync(featureId);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -495,8 +514,12 @@ public sealed class MainView : Component
             action();
     }
 
-    IReadOnlyList<SearchResultItem> ComputeResults(string query, IReadOnlyList<AppEntry> apps)
+    IReadOnlyList<SearchResultItem> ComputeResults(
+        string query,
+        IReadOnlyList<AppEntry> apps,
+        out IReadOnlyList<string> scriptArguments)
     {
+        scriptArguments = [];
         if (string.IsNullOrWhiteSpace(query))
         {
             if (apps.Count == 0) return [];
@@ -506,6 +529,13 @@ public sealed class MainView : Component
             return all;
         }
 
-        return UnifiedSearch.Search(apps, _features.GetEnabledSearchFeatures(), query, _features.GetGroupName);
+        IReadOnlyList<BuiltinFeature> features = _features.GetEnabledSearchFeatures();
+        string searchText = query;
+        if (SearchQueryParser.TryExtractScriptArguments(query, features, out string head, out IReadOnlyList<string> args))
+        {
+            searchText = head;
+            scriptArguments = args;
+        }
+        return UnifiedSearch.Search(apps, features, searchText, _features.GetGroupName);
     }
 }

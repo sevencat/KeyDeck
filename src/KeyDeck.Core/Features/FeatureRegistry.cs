@@ -184,14 +184,20 @@ public sealed class FeatureRegistry
         return result;
     }
 
-    public Task<bool> ActivateAsync(string featureId, CancellationToken cancellationToken = default)
+    public Task<bool> ActivateAsync(string featureId, CancellationToken cancellationToken = default) =>
+        ActivateAsync(featureId, null, cancellationToken);
+
+    public Task<bool> ActivateAsync(string featureId, IReadOnlyList<string>? arguments, CancellationToken cancellationToken = default)
     {
         if (!_featureById.TryGetValue(featureId, out BuiltinFeature? feature))
             throw new ArgumentException($"Unknown feature '{featureId}'.", nameof(featureId));
-        return ActivateAsync(feature, cancellationToken);
+        return ActivateAsync(feature, arguments, cancellationToken);
     }
 
-    public async Task<bool> ActivateAsync(BuiltinFeature feature, CancellationToken cancellationToken = default)
+    public Task<bool> ActivateAsync(BuiltinFeature feature, CancellationToken cancellationToken = default) =>
+        ActivateAsync(feature, null, cancellationToken);
+
+    public async Task<bool> ActivateAsync(BuiltinFeature feature, IReadOnlyList<string>? arguments, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(feature);
         if (!_featureById.ContainsKey(feature.Id))
@@ -200,7 +206,7 @@ public sealed class FeatureRegistry
             return false;
 
         _groupById.TryGetValue(feature.GroupId, out FunctionGroup? group);
-        await feature.Activate(new FeatureActivationContext(feature, group, cancellationToken)).ConfigureAwait(false);
+        await feature.Activate(new FeatureActivationContext(feature, group, cancellationToken, arguments)).ConfigureAwait(false);
         return true;
     }
 }

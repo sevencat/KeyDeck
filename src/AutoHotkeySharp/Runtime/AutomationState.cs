@@ -298,9 +298,23 @@ internal static class AutomationVariables
             case "a_linenumber":
                 value = (long)interpreter.CurrentLine;
                 return true;
+            case "a_index":
+                value = interpreter.CurrentLoopIndex;
+                return true;
             case "a_scriptdatadir":
                 value = state.ScriptDataDirectory;
                 return true;
+            case "a_args":
+            {
+                var args = new AhkArray();
+                if (options.Args is not null)
+                {
+                    foreach (string argument in options.Args)
+                        args.Push(argument ?? string.Empty);
+                }
+                value = args;
+                return true;
+            }
             default:
                 value = null;
                 return false;

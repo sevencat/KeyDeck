@@ -29,7 +29,12 @@ public sealed class KeyDeckScriptRuntime
 
     public ScriptValidationResult Validate(string source) => Engine.Validate(source);
 
-    public ScriptOptions CreateOptions(string scriptId, string? scriptName = null, string? scriptDir = null, string? workingDir = null)
+    public ScriptOptions CreateOptions(
+        string scriptId,
+        string? scriptName = null,
+        string? scriptDir = null,
+        string? workingDir = null,
+        IReadOnlyList<string>? args = null)
     {
         string id = string.IsNullOrWhiteSpace(scriptId) ? "adhoc" : scriptId.Trim();
         return new ScriptOptions
@@ -43,10 +48,15 @@ public sealed class KeyDeckScriptRuntime
             Ui = _ui,
             GuiHost = _ui as IScriptGuiHost,
             Input = _input,
+            Args = args ?? [],
         };
     }
 
-    public ScriptOptions CreateOptions(ScriptRecord script, string? scriptDir = null, string? workingDir = null)
+    public ScriptOptions CreateOptions(
+        ScriptRecord script,
+        string? scriptDir = null,
+        string? workingDir = null,
+        IReadOnlyList<string>? args = null)
     {
         ArgumentNullException.ThrowIfNull(script);
         if (string.IsNullOrWhiteSpace(script.Id))
@@ -56,7 +66,7 @@ public sealed class KeyDeckScriptRuntime
             : !string.IsNullOrWhiteSpace(script.FileName)
                 ? script.FileName
                 : script.Id;
-        return CreateOptions(script.Id, name, scriptDir, workingDir);
+        return CreateOptions(script.Id, name, scriptDir, workingDir, args);
     }
 
     public ScriptResult Run(string source, ScriptOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -72,6 +82,7 @@ public sealed class KeyDeckScriptRuntime
         ScriptRecord script,
         string? scriptDir,
         string? workingDir = null,
-        CancellationToken cancellationToken = default) =>
-        Engine.RunAsync(script.Source, CreateOptions(script, scriptDir, workingDir), cancellationToken);
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<string>? args = null) =>
+        Engine.RunAsync(script.Source, CreateOptions(script, scriptDir, workingDir, args), cancellationToken);
 }

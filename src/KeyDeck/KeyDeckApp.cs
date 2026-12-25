@@ -83,7 +83,13 @@ public sealed class KeyDeckApp : Application
         _scriptCatalog.Refresh();
         _scriptManager = new ScriptManager(_scriptCatalog, _scriptRuntime);
 
-        _view = new MainView(_config, _features, _dispatcher, _scriptCatalog, _appIcon) { HideRequested = HideWindow, PinnedChanged = OnPinnedChanged };
+        _view = new MainView(_config, _features, _dispatcher, _scriptCatalog, _appIcon)
+        {
+            HideRequested = HideWindow,
+            PinnedChanged = OnPinnedChanged,
+            OpenSettingsRequested = OpenSettingsFromLauncher,
+            OpenScriptManagerRequested = OpenScriptManagerFromLauncher,
+        };
         _view.SaveRequested = config => _configSaver.Schedule(config);
         _window = new Window(CreateWindowOptions())
         {
@@ -291,6 +297,18 @@ public sealed class KeyDeckApp : Application
         _view?.ApplyConfig(_config);
     }
 
+    void OpenSettingsFromLauncher()
+    {
+        HideWindow();
+        OpenSettings();
+    }
+
+    void OpenScriptManagerFromLauncher()
+    {
+        HideWindow();
+        OpenScriptManager();
+    }
+
     void OpenSettings()
     {
         if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
@@ -323,7 +341,10 @@ public sealed class KeyDeckApp : Application
                 _scriptManager.Refresh,
                 OpenScriptsFolder,
                 _scriptManager.ScriptsDirectory,
-                _appIcon);
+                _appIcon,
+                _scriptManager.ExecuteAsync,
+                _scriptManager.Rename,
+                _dispatcher);
         }
         _scriptManagerWindow.Show();
     }

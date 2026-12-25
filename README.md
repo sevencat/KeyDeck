@@ -16,16 +16,17 @@
 
 - 按 `Alt+Space` 呼出 / 隐藏窗口；若该组合已被其他程序占用，会自动回退为 `Ctrl+Alt+Space`（界面品牌行与托盘提示会显示实际热键）。
 - 呼出时窗口显示在鼠标所在显示器的工作区中央，并自动聚焦搜索框、全选已有文字。
-- 按 `Esc` 或点击其他窗口会隐藏；点击品牌行右侧的「固定」可切换为「已固定」，此时窗口失焦也不会隐藏，再次点击恢复。
+- 按 `Esc` 或点击其他窗口会隐藏；点击品牌行右侧的「固定」可切换为「已固定」，此时窗口失焦也不会隐藏，再次点击恢复；品牌行还提供「脚本编辑器」（打开脚本管理窗口）与「设置」入口，无需先打开托盘菜单。
 - 关闭窗口只是隐藏，进程继续驻留托盘；再次运行 `KeyDeck.exe` 会唤醒已有实例，不会启动第二个进程。
 - 托盘菜单：单击图标切换显示 / 隐藏；右键提供「显示 / 隐藏」「设置…」「重新加载配置」「退出」。「重新加载配置」会先刷盘保存，再从 BLite 存储重读配置并刷新界面。
 
 ### 搜索与启动
 
 - 在搜索框输入名称、关键字或首字母缩写（例如 `vsc`），结果实时过滤；`↑` / `↓`、`PageUp` / `PageDown` 或鼠标滚轮移动选中项。
+- **脚本参数**：脚本条目支持以「脚本名 参数…」形式搜索并传参，余下内容按空白拆分为多个参数（双引号可保留空格，`""` 表示引号字符）传给脚本的 `A_Args`（与 AutoHotkey v2 对齐的 1 基数组）。例如创建脚本 `gs.ahk` 后输入 `gs 测试` 或 `gsai 测试`，会匹配脚本 `gs` / `gsai` 并以 `A_Args[1] == "测试"` 执行；脚本名含空格（如 `Google Search`）时优先匹配最长前缀。未带参数的脚本搜索、面板格子启动与普通应用 / 功能搜索行为不变。
 - 搜索结果统一混排三类条目，并以徽标区分：**应用**（开始菜单快捷方式与 `.exe`）、**功能**（内置功能，如搜索「设置」进入设置页）、**脚本**（内置脚本如「清理回收站」，以及用户脚本，结果标记为「脚本」徽标）；AI 问答条目使用独立 AI 徽标。
 - 每个结果行包含图标或首字徽标、名称与副标题（`{分组名} · {说明}`，例如 `脚本 · 清空系统回收站`）。
-- `Enter` 或鼠标点击激活选中项；应用支持 `Ctrl+Enter` 以管理员身份启动（触发 UAC）。激活内置功能会打开对应窗口（设置 / AI 问答），激活脚本会在后台线程执行脚本。
+- `Enter` 或鼠标点击激活选中项；应用支持 `Ctrl+Enter` 以管理员身份启动（触发 UAC）。激活内置功能会打开对应窗口（设置 / AI 问答），激活脚本会在后台线程执行脚本（带参数查询时把参数写入 `A_Args`）。
 - 空查询时仅列出应用；关闭某功能分组后，该分组的功能与脚本会立即从搜索中隐藏。
 - 搜索范围为本机开始菜单快捷方式与 `.exe`（每次启动后台扫描，不写入数据库）。不包含插件、计算器、命令行、网页搜索、文件管理器、系统命令、Windows 设置等功能。
 
@@ -68,7 +69,7 @@
 
 ### 内置功能分组与设置
 
-- 入口：托盘菜单「设置…」，或左侧搜索「设置」（英文关键字 `settings` / `preferences` 也可命中）。
+- 入口：托盘菜单「设置…」、主窗口品牌行「设置」按钮，或左侧搜索「设置」（英文关键字 `settings` / `preferences` 也可命中）。
 - 设置窗口按分组展示功能开关（`Expander` + `ToggleSwitch`），修改立即生效并写入 BLite：
 
 | 分组 | ID | 状态 | 说明 |
@@ -101,11 +102,12 @@ KeyDeck 内置自研的 AutoHotkey v2 子集解释器 **AutoHotkeySharp**（程�
 
 #### 脚本管理与编辑
 
-- 入口：设置窗口的「脚本管理」卡片 →「管理脚本…」，打开独立**脚本管理**窗口（820×620，可调整大小，带主程序图标）。窗口左侧为脚本列表（置顶显示内置「清理回收站」，其后为用户脚本，显示名称与文件名；文件缺失时标记「文件未找到」），右侧为编辑区。
+- 入口：主窗口品牌行「脚本编辑器」按钮，或设置窗口的「脚本管理」卡片 →「管理脚本…」，打开独立**脚本管理**窗口（820×620，可调整大小，带主程序图标）。窗口左侧为脚本列表（置顶显示内置「清理回收站」，其后为用户脚本，显示名称与文件名；文件缺失时标记「文件未找到」），右侧为编辑区。
 - **内置脚本**（清理回收站）以只读方式展示源码，保存 / 删除按钮禁用，无法修改或删除。
 - **新建脚本**：点击「＋ 新建」，填写文件名（可省略 `.ahk` 扩展名，自动补全；拒绝空名、非法字符、系统保留名与同名冲突）与脚本内容（AwAUI 多行输入框）。
-- **保存 / 编辑**：修改文件名或内容后点击「保存」（新建时为「创建脚本」）。保存前会用 AutoHotkeySharp 做语法校验，发现错误时显示具体行列与原因并拒绝写入，不会破坏原文件；校验通过后以 UTF-8（无 BOM）写入 `%LocalAppData%\KeyDeck\Scripts\<文件名>`，更新描述（取首个 `;` 注释行）、哈希与搜索 / 面板注册，立即生效，无需重启或手动重扫。
-- **重命名**：直接修改文件名输入框后保存，会把旧文件改名为新文件，同时保留脚本 ID、脚本数据与机密；其他脚本已使用的文件名或磁盘上未登记的 `同名.ahk` 会被拒绝。
+- **保存 / 编辑**：修改文件名或内容后点击右下角「保存」（新建脚本时同样为「保存」，不再显示「创建脚本」）。保存前会用 AutoHotkeySharp 做语法校验，发现错误时显示具体行列与原因并拒绝写入，不会破坏原文件；校验通过后以 UTF-8（无 BOM）写入 `%LocalAppData%\KeyDeck\Scripts\<文件名>`，更新描述（取首个 `;` 注释行）、哈希与搜索 / 面板注册，立即生效，无需重启或手动重扫。
+- **执行（测试）**：编辑区底部提供「执行参数（可选）」输入框（空格分隔、支持双引号，传给脚本 `A_Args`）与「执行」按钮；无需先保存即可在后台线程运行当前编辑区源码（同样先做语法校验，内置只读脚本不可执行测试），执行结果显示在顶部消息条：退出码、耗时与返回值（过长截断），失败时显示错误信息。
+- **重命名**：点击编辑区底部「重命名」，在下方输入新文件名后点击「确认重命名」（或「取消」退出重命名）；也可直接修改文件名输入框后点击「保存」。重命名只改脚本文件，不写入编辑区未保存的源码，同时保留脚本 ID、脚本数据与机密，并立即刷新搜索与面板注册；其他脚本已使用的文件名或磁盘上未登记的 `同名.ahk` 会被拒绝。
 - **还原**：丢弃当前未保存的文件名与内容修改，恢复为已保存版本。
 - **删除**：点击「删除」后按钮变为红色「确认删除」，再次点击才会删除脚本文件、BLite 元数据与搜索条目（避免误删）；脚本数据与 DPAPI 机密按既有策略保留。
 - **重新扫描**：重新扫描脚本目录，加载外部新增或被外部编辑过的 `.ahk` 文件并刷新列表与编辑区。
@@ -120,11 +122,54 @@ count := DataRead("count", 0)
 count := count + 1
 DataWrite("count", count)
 
-name := InputBox("请输入你的名字：", "问候")
-if (name != "")
+ib := InputBox("请输入你的名字：", "问候")
+name := ib.Value
+if (ib.Result = "OK" && Trim(name) != "")
     MsgBox("你好，" name "！这是第 " count " 次运行。")
 else
     MsgBox("你好！这是第 " count " 次运行。")
+```
+
+- 示例（`gs.ahk`，带参数直接搜索，无参数弹出输入框；在搜索框输入 `gs 测试` 时 `A_Args[1]` 为 `测试`）：
+
+```autohotkey
+; Google 快捷搜索（带参数直接搜索，例如 gs 测试；无参数弹出输入框）
+Keyword := ""
+if (A_Args.Length > 0) {
+    for Arg in A_Args {
+        if (Keyword = "")
+            Keyword := Arg
+        else
+            Keyword .= " " . Arg
+    }
+} else {
+    IB := InputBox("请输入要搜索的关键词：", "Google 快捷搜索", "w360 h130")
+    if (IB.Result = "Cancel")
+        ExitApp()
+    Keyword := IB.Value
+}
+Keyword := Trim(Keyword)
+if (Keyword = "")
+    ExitApp()
+Run("https://www.google.com/search?q=" . UriEncode(Keyword))
+ExitApp()
+
+UriEncode(Uri) {
+    Var := Buffer(StrPut(Uri, "UTF-8") - 1)
+    StrPut(Uri, Var, "UTF-8")
+    Res := ""
+    Loop Var.Size {
+        Code := NumGet(Var, A_Index - 1, "UChar")
+        if ((Code >= 0x30 && Code <= 0x39)
+            || (Code >= 0x41 && Code <= 0x5A)
+            || (Code >= 0x61 && Code <= 0x7A)
+            || Code = 0x2D || Code = 0x2E || Code = 0x5F || Code = 0x7E)
+            Res .= Chr(Code)
+        else
+            Res .= Format("%{:02X}", Code)
+    }
+    return Res
+}
 ```
 
 #### 脚本数据与机密
@@ -135,7 +180,7 @@ else
 
 #### 交互与 GUI
 
-- 脚本中的对话框与提示走 KeyDeck 的 AwAUI 宿主（不使用原生控件）：`MsgBox`、`InputBox`、`FileSelect`（文件 / 保存 / 多选）、`DirSelect`、`ToolTip`（空文本关闭提示）、`TrayTip`。
+- 脚本中的对话框与提示走 KeyDeck 的 AwAUI 宿主（不使用原生控件）：`MsgBox`、`InputBox`、`FileSelect`（文件 / 保存 / 多选）、`DirSelect`、`ToolTip`（空文本关闭提示）、`TrayTip`。`InputBox` 返回 AHK v2 风格对象：`Result` 为 `"OK"` / `"Cancel"`，`Value` 为输入内容（取消或无法显示时为 `""`）。
 - 声明式 GUI：`Gui()` 配合 `Add` / `AddText` / `AddEdit` / `AddButton` / `AddCheckBox` / `AddRadio` / `AddDropDownList` / `AddComboBox` / `AddListBox` / `AddProgress` / `AddGroupBox`，以及 `Show` / `Hide` / `Destroy` / `Submit` / `OnEvent` 等；`Menu()` / `MenuBar()` 提供菜单与菜单栏。窗口、控件与事件由 `ahk.dll` 的声明式 UI 模型描述，由 KeyDeck 侧用 AwAUI 控件渲染；脚本在后台线程运行，UI 调用经 dispatcher 投递到 UI 线程，事件排队回传。
 
 #### 支持的语法与函数
@@ -152,15 +197,16 @@ else
 | 控件 | `ControlGetText`、`ControlSetText`、`ControlGetPos`、`ControlClick` |
 | 注册表 | `RegRead`、`RegWrite`、`RegDelete`、`RegDeleteKey`、`RegCreateKey` |
 | 交互 / 提示 | `MsgBox`、`InputBox`、`ToolTip`、`TrayTip`、`SoundBeep`、`EnvGet`、`EnvSet` |
-| 字符串 / 正则 | `StrLen`、`SubStr`、`InStr`、`StrReplace`、`StrLower`、`StrUpper`、`Trim`、`LTrim`、`RTrim`、`Chr`、`Ord`、`StrSplit`、`StrCompare`、`RegExMatch`、`RegExReplace`、`IsDigit`、`IsAlpha`、`IsAlnum`、`IsSpace`、`IsUpper`、`IsLower`、`IsXDigit`、`IsInteger`、`IsFloat` |
+| 字符串 / 正则 | `StrLen`、`SubStr`、`InStr`、`StrReplace`、`StrLower`、`StrUpper`、`Trim`、`LTrim`、`RTrim`、`Chr`、`Ord`、`Format`、`StrSplit`、`StrCompare`、`RegExMatch`、`RegExReplace`、`IsDigit`、`IsAlpha`、`IsAlnum`、`IsSpace`、`IsUpper`、`IsLower`、`IsXDigit`、`IsInteger`、`IsFloat` |
+| 缓冲 / 内存 | `Buffer`、`StrPut`、`NumGet` |
 | 数学 | `Abs`、`Ceil`、`Floor`、`Round`、`Max`、`Min`、`Mod`、`Sqrt`、`Sin`、`Cos`、`Tan`、`ASin`、`ACos`、`ATan`、`ATan2`、`Ln`、`Log`、`Exp`、`Pow`、`IsNaN`、`Number`、`Integer`、`Float` |
 | 时间 | `FormatTime`、`DateAdd`、`DateDiff` |
 | 对象 / 类型 | `Object`、`Array`、`Map`、`String`、`Type`、`IsObject`、`IsNumber`、`Func` |
 | 脚本数据 | `DataRead`、`DataWrite`、`DataDelete`、`SecretRead`、`SecretWrite`、`SecretDelete` |
 | 脚本 GUI / 菜单 | `Gui`、`Menu`、`MenuBar` |
 
-- 内置变量：`A_Now`、`A_TickCount`、`A_ScriptName`、`A_ScriptDir`、`A_WorkingDir`、`A_MyDocuments`、`A_AppData`、`A_Temp`、`A_WinDir`、`A_ProgramFiles`、`A_UserName`、`A_ComputerName`、`A_IsAdmin`、`A_ScreenWidth`、`A_ScreenHeight`、`A_Clipboard`、`A_LastError`、`A_LineNumber`、`A_ScriptDataDir`。
-- 暂不支持（P2）：热键 / 热字串 / `#HotIf`、`InputHook`、`OnMessage`、`OnClipboardChange`、`SetTimer`、`#Persistent`、`Suspend/Pause/Reload`、`try/catch`、类与完整对象协议、COM / `DllCall` / `CallbackCreate` / `NumGet` / `NumPut` / ActiveX 等。
+- 内置变量：`A_Now`、`A_TickCount`、`A_ScriptName`、`A_ScriptDir`、`A_WorkingDir`、`A_MyDocuments`、`A_AppData`、`A_Temp`、`A_WinDir`、`A_ProgramFiles`、`A_UserName`、`A_ComputerName`、`A_IsAdmin`、`A_ScreenWidth`、`A_ScreenHeight`、`A_Clipboard`、`A_LastError`、`A_LineNumber`、`A_ScriptDataDir`、`A_Args`（脚本参数数组，1 基下标，支持 `A_Args.Length` / `A_Args.Count`，无参数时为空数组）、`A_Index`（`Loop` 当前迭代序号，嵌套循环取最内层，循环外为 0）。
+- 暂不支持（P2）：热键 / 热字串 / `#HotIf`、`InputHook`、`OnMessage`、`OnClipboardChange`、`SetTimer`、`#Persistent`、`Suspend/Pause/Reload`、`try/catch`、类与完整对象协议、COM / `DllCall` / `CallbackCreate` / `NumPut` / ActiveX 等。
 
 ### 内置 AI 问答
 
@@ -320,7 +366,7 @@ BLite 集合说明：
 
 | 区域 | 默认占比 | 内容 | 交互 |
 | --- | --- | --- | --- |
-| 搜索流 | 340 / (340+480) ≈ 41.4% | 品牌行 + 固定按钮 + 热键徽标、搜索输入框、结果列表（图标 + 名称 + 路径 / 分组与说明，带类型徽标） | 呼出即聚焦并全选；输入零延迟内存过滤（应用 / 功能 / 脚本混排）；`↑`/`↓`/`PgUp`/`PgDn`/滚轮移动、`Enter` 激活、`Ctrl+Enter` 提权；点击激活 |
+| 搜索流 | 340 / (340+480) ≈ 41.4% | 品牌行 + 脚本编辑器 / 设置 / 固定按钮 + 热键徽标、搜索输入框、结果列表（图标 + 名称 + 路径 / 分组与说明，带类型徽标） | 呼出即聚焦并全选；输入零延迟内存过滤（应用 / 功能 / 脚本混排）；`↑`/`↓`/`PgUp`/`PgDn`/滚轮移动、`Enter` 激活、`Ctrl+Enter` 提权；点击激活；`脚本名 参数…` 形式会把参数传给脚本 `A_Args` |
 | CLaunch 面板 | ≈ 58.6% | 横向分组标签条（默认 编程/办公/系统/网络/娱乐/游戏）+ 可配置网格（默认 5×4） | `Tab` / `Shift+Tab` / `Ctrl+1~9` / 滚轮切换分组；搜索为空时 `1~9` 快速启动当前分组前 9 格；左键启动；左键空格子弹出选择器；右键空格子手动编辑；右键已填格子弹出上下文菜单（打开所在文件夹 / 使用管理员启动 / 删除 / 属性对话框），悬停显示自定义工具提示；`+` 新增分组；`列×行` 按钮编辑网格（列 1~9、行 1~6）；拖入文件、文件夹或 `.lnk` 添加到当前分组 |
 
 - 默认网格为 **5 列 × 4 行**，可通过网格尺寸按钮或配置调整；`LeftRight` / `TopBottom` 两种布局自动使用常规 / 紧凑格子（上下布局 ≥3 行或左右布局 6 行时缩小图标与字号，避免标题被裁切）。
@@ -355,7 +401,7 @@ BLite 集合说明：
 | Release 单文件体积 | < 30 MB | **24,003,072 字节 ≈ 22.89 MB**（含 AwAUI、AwAUI.Arc.Markdown、BLite、AutoHotkeySharp 与图标资源，另有调试符号 pdb） |
 | 冷启动到窗口 / 托盘就绪（隐藏驻留） | < 150 ms | 平均约 **108 ms**（区间 63 ~ 168 ms） |
 | 静默常驻内存 | 30 ~ 60 MB | 工作集约 **47.6 MB**（47.2 ~ 48.2 MB），私有内存约 **36.6 MB**（35.4 ~ 38.1 MB） |
-| 单元测试 | 全部通过 | **339 项全部通过**（失败 0、跳过 0） |
+| 单元测试 | 全部通过 | **354 项全部通过**（失败 0、跳过 0） |
 
 ## 工程结构
 
@@ -455,9 +501,9 @@ KeyDeck.sln
 │       ├── Scripts/                   # ScriptManagerView / ScriptManagerWindow / ScriptManagerStyles
 │       └── Settings/                  # SettingsView / SettingsWindow / CLaunchImportView / CLaunchImportWindow / SettingsStyles
 └── tests/
-    ├── KeyDeck.Core.Tests/            # xUnit 单元测试（186 项：搜索、启动、配置、CLaunch 导入、存储、功能框架、面板目标与右键动作）
-    ├── AutoHotkeySharp.Tests/         # xUnit 单元测试（121 项：语法、值、函数库、自动化 P0/P1、脚本 GUI）
-    └── KeyDeck.App.Tests/             # xUnit 单元测试（32 项：脚本目录与脚本管理、数据/UI 宿主、功能开关、面板分派、AI 会话）
+    ├── KeyDeck.Core.Tests/            # xUnit 单元测试（190 项：搜索与参数拆分、启动、配置、CLaunch 导入、存储、功能框架与带参激活、面板目标与右键动作）
+    ├── AutoHotkeySharp.Tests/         # xUnit 单元测试（130 项：语法、值、函数库、自动化 P0/P1、脚本 GUI、A_Args）
+    └── KeyDeck.App.Tests/             # xUnit 单元测试（34 项：脚本目录与脚本管理、脚本重命名、脚本带参执行、数据/UI 宿主、功能开关、面板分派、AI 会话）
 ```
 
 `ref/Flow.Launcher-2.1.4` 是 Flow.Launcher 2.1.4 的参考源码，`ref/AutoHotkey_2.0.35bin` 是 AutoHotkey v2 文档与示例，仅用于设计借鉴，不参与编译。
@@ -511,7 +557,7 @@ dotnet publish src/KeyDeck/KeyDeck.csproj -c Release -r win-x64 -p:NativeAot=tru
 - 功能分组框架（核心锁定、脚本、AI 问答）与设置窗口，开关立即生效并持久化，关闭分组隐藏入口并保留用户数据；
 - AutoHotkeySharp（`ahk.dll`）AHK v2 子集解释器：语言核心（函数、循环、lambda、对象 / 数组 / Map）、P0 自动化函数、P1 文件 / 注册表 / 进程 / 控件 / 键鼠 / 纯函数，脚本数据与 DPAPI 机密，AwAUI 宿主对话框与声明式 GUI / 菜单；
 - 内置「清理回收站」脚本与 `%LocalAppData%\KeyDeck\Scripts` 用户脚本发现、元数据管理与搜索结果注册；
-- 脚本管理窗口：设置页入口，脚本列表、新建 / 编辑 / 重命名 / 保存（保存前 AHK 语法校验）、两步确认删除、还原、重新扫描与打开脚本文件夹，内置脚本只读，保存后立即同步搜索与面板选择器；
+- 脚本管理窗口：主窗口品牌行「脚本编辑器」与设置页入口，脚本列表、新建 / 编辑 / 显式重命名（保留 ID、数据与搜索注册）/ 保存（保存前 AHK 语法校验）、执行测试（可选参数传给 `A_Args`，显示退出码 / 耗时 / 返回值）、两步确认删除、还原、重新扫描与打开脚本文件夹，内置脚本只读，保存后立即同步搜索与面板选择器；
 - 内置 AI 问答：OpenAI 兼容流式对话、AwAUI Arc Markdown 渲染、会话 / 消息持久化、DPAPI API Key、设置面板、停止与错误重试，输入框支持 `Enter` 发送与 `Shift+Enter` 换行；
 - BLite 单文件存储（`keydeck.blite`）、`Config/main` 整条 JSON、`panels.json` 首次启动自动迁移并备份为 `panels.json.bak`、schema 版本与损坏隔离恢复、防抖写入与重启恢复；
 - 由 `logo.jpg` 生成的多尺寸透明程序图标（`keydeck.ico`）及窗口 / 托盘应用图标；

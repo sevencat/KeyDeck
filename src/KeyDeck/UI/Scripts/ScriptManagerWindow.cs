@@ -1,6 +1,8 @@
+using AHK;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Platform;
+using AwAUI.Threading;
 using AwAUI.UI;
 using KeyDeck.Storage.Records;
 
@@ -19,9 +21,12 @@ public sealed class ScriptManagerWindow
         Func<IReadOnlyList<ScriptRecord>> reload,
         Func<string?>? openFolder,
         string scriptsDirectory,
-        Bitmap? icon = null)
+        Bitmap? icon = null,
+        Func<string, IReadOnlyList<string>, CancellationToken, Task<ScriptResult>>? execute = null,
+        Func<string, string, ScriptRecord>? rename = null,
+        IDispatcher? dispatcher = null)
     {
-        _view = new ScriptManagerView(list, save, delete, reload, openFolder, scriptsDirectory);
+        _view = new ScriptManagerView(list, save, delete, reload, openFolder, scriptsDirectory, execute, rename, dispatcher);
         _window = new Window(new WindowOptions
         {
             Title = "脚本管理",

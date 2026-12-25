@@ -131,15 +131,17 @@ internal static class P1InputBuiltins
             string? options = AutomationBuiltins.GetOptionalStringArg(args, 2);
             string? defaultValue = AutomationBuiltins.GetOptionalStringArg(args, 3);
             IScriptUiHost? ui = context.Options.Ui;
-            if (ui is null)
-                return string.Empty;
-            return ui.ShowInputBox(new ScriptInputBoxRequest
+            string? value = ui?.ShowInputBox(new ScriptInputBoxRequest
             {
                 Prompt = prompt,
                 Title = title,
                 Options = options,
                 DefaultValue = defaultValue,
-            }) ?? string.Empty;
+            });
+            var result = new AhkObject();
+            result.SetProperty("Result", ui is not null && value is not null ? "OK" : "Cancel");
+            result.SetProperty("Value", value ?? string.Empty);
+            return result;
         }, 0, 4);
     }
 

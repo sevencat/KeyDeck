@@ -36,7 +36,7 @@ public sealed class ScriptCatalog
 
     readonly KeyDeckDatabase _database;
     readonly FeatureRegistry _registry;
-    readonly Func<ScriptRecord, CancellationToken, Task<ScriptResult>> _execute;
+    readonly Func<ScriptRecord, IReadOnlyList<string>, CancellationToken, Task<ScriptResult>> _execute;
 
     public ScriptCatalog(
         KeyDeckDatabase database,
@@ -50,8 +50,8 @@ public sealed class ScriptCatalog
         _database = database;
         _registry = registry;
         UserScriptsDirectory = ResolveUserScriptsDirectory(database, userScriptsDirectory);
-        _execute = (record, cancellationToken) =>
-            runtime.RunAsync(record, UserScriptsDirectory, UserScriptsDirectory, cancellationToken);
+        _execute = (record, args, cancellationToken) =>
+            runtime.RunAsync(record, UserScriptsDirectory, UserScriptsDirectory, cancellationToken, args);
     }
 
     public ScriptCatalog(
@@ -64,7 +64,8 @@ public sealed class ScriptCatalog
         ArgumentNullException.ThrowIfNull(registry);
         _database = database;
         _registry = registry;
-        _execute = execute ?? throw new ArgumentNullException(nameof(execute));
+        ArgumentNullException.ThrowIfNull(execute);
+        _execute = (record, _, cancellationToken) => execute(record, cancellationToken);
         UserScriptsDirectory = ResolveUserScriptsDirectory(database, userScriptsDirectory);
     }
 
@@ -191,7 +192,17 @@ public sealed class ScriptCatalog
     }
 
     /// <summary>Runs the stored script source on a background thread through AutoHotkeySharp.</summary>
-    public async Task<ScriptResult> ExecuteAsync(string scriptId, CancellationToken cancellationToken = default)
+    public Task<ScriptResult> ExecuteAsync(string scriptId, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(scriptId, arguments: null, cancellationToken);
+
+    /// <summary>
+    /// Runs the stored script with command-line arguments exposed as <c>A_Args</c>
+    /// (e.g. launcher query <c>gs 测试</c> passes "测试").
+    /// </summary>
+    public async Task<ScriptResult> ExecuteAsync(
+        string scriptId,
+        IReadOnlyList<string>? arguments,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(scriptId);
         if (!_registry.IsGroupEnabled(KeyDeckFeatures.ScriptsGroupId))
@@ -203,7 +214,7 @@ public sealed class ScriptCatalog
         if (!record.Enabled)
             throw new InvalidOperationException($"脚本已停用：{record.Name}");
 
-        return await _execute(record, cancellationToken).ConfigureAwait(false);
+        return await _execute(record, arguments ?? [], cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -433,13 +444,13 @@ public sealed class ScriptCatalog
             Icon = displayName.Length > 0 ? displayName[..1] : "脚",
             SearchEntry = true,
             SearchKind = SearchResultKind.Script,
-            Activate = context => ExecuteForRegistryAsync(scriptId, context.CancellationToken),
+            Activate = context => ExecuteForRegistryAsync(scriptId, context.Arguments, context.CancellationToken),
         });
     }
 
-    async Task ExecuteForRegistryAsync(string scriptId, CancellationToken cancellationToken)
+    async Task ExecuteForRegistryAsync(string scriptId, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
-        await ExecuteAsync(scriptId, cancellationToken).ConfigureAwait(false);
+        await ExecuteAsync(scriptId, arguments, cancellationToken).ConfigureAwait(false);
     }
 
     string[] EnumerateUserScriptFiles()

@@ -14,6 +14,7 @@ internal sealed class Interpreter
     readonly AutomationState _automation;
     readonly ScriptGuiManager _gui;
     readonly Dictionary<string, ScriptFunction> _functions = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<long> _loopIndexes = new();
     Scope _scope;
     int _currentLine;
     int _currentColumn;
@@ -46,6 +47,9 @@ internal sealed class Interpreter
     public int CurrentLine => _currentLine;
 
     public int CurrentColumn => _currentColumn;
+
+    /// <summary>Value of <c>A_Index</c> for the innermost active <c>Loop</c> (0 outside any loop).</summary>
+    public long CurrentLoopIndex => _loopIndexes.Count > 0 ? _loopIndexes[^1] : 0;
 
     public ScriptResult Run()
     {
@@ -160,11 +164,17 @@ internal sealed class Interpreter
                 break;
 
             case LoopStmt loopStatement:
-                if (loopStatement.Count is null)
+            {
+                long count = loopStatement.Count is null
+                    ? long.MaxValue
+                    : AhkValueOps.ToInteger(Evaluate(loopStatement.Count), loopStatement.Line, loopStatement.Column);
+                _loopIndexes.Add(0);
+                try
                 {
-                    while (true)
+                    for (long i = 1; i <= count; i++)
                     {
                         _cancellationToken.ThrowIfCancellationRequested();
+                        _loopIndexes[^1] = i;
                         try
                         {
                             ExecuteStatement(loopStatement.Body);
@@ -179,27 +189,12 @@ internal sealed class Interpreter
                         }
                     }
                 }
-                else
+                finally
                 {
-                    long count = AhkValueOps.ToInteger(Evaluate(loopStatement.Count), loopStatement.Line, loopStatement.Column);
-                    for (long i = 0; i < count; i++)
-                    {
-                        _cancellationToken.ThrowIfCancellationRequested();
-                        try
-                        {
-                            ExecuteStatement(loopStatement.Body);
-                        }
-                        catch (BreakSignal)
-                        {
-                            break;
-                        }
-                        catch (ContinueSignal)
-                        {
-                            continue;
-                        }
-                    }
+                    _loopIndexes.RemoveAt(_loopIndexes.Count - 1);
                 }
                 break;
+            }
 
             case ForStmt forStatement:
                 ExecuteFor(forStatement);
